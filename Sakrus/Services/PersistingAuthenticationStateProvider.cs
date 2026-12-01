@@ -19,18 +19,20 @@ public class PersistingAuthenticationStateProvider : AuthenticationStateProvider
     private static readonly TimeSpan IntervaloRevalidacao = TimeSpan.FromMinutes(5);
 
     private readonly IHttpContextAccessor _httpContextAccessor;
-    private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
+    // IServiceProvider em vez de IDbContextFactory: injetar a factory no construtor cria um ciclo
+    // (DbContext → AuditInterceptor → CurrentUserService → este provider → DbContext) que trava a inicialização.
+    private readonly IServiceProvider _services;
     private readonly ILogger<PersistingAuthenticationStateProvider> _logger;
     private readonly System.Threading.Timer _timer;
     private ClaimsPrincipal? _principalAtual;
 
     public PersistingAuthenticationStateProvider(
         IHttpContextAccessor httpContextAccessor,
-        IDbContextFactory<ApplicationDbContext> dbFactory,
+        IServiceProvider services,
         ILogger<PersistingAuthenticationStateProvider> logger)
     {
         _httpContextAccessor = httpContextAccessor;
-        _dbFactory = dbFactory;
+        _services = services;
         _logger = logger;
         _timer = new System.Threading.Timer(_ => _ = RevalidarAsync(), null, IntervaloRevalidacao, IntervaloRevalidacao);
     }
@@ -57,7 +59,8 @@ public class PersistingAuthenticationStateProvider : AuthenticationStateProvider
             var idClaim = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (!int.TryParse(idClaim, out var usuarioId)) return;
 
-            await using var db = await _dbFactory.CreateDbContextAsync();
+            var dbFactory = _services.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
+            await using var db = await dbFactory.CreateDbContextAsync();
             var usuario = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(u => u.Id == usuarioId);
 
             if (usuario is null || !usuario.Ativo)
