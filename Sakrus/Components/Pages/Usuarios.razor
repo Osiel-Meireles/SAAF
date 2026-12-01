@@ -15,7 +15,10 @@
 
 <div class="d-flex justify-space-between align-center mb-4">
     <MudText Typo="Typo.h4">Gestão de Usuários</MudText>
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AbrirDialogNovoUsuario">Novo Usuário</MudButton>
+    @if (Permissao.EhAdmin)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AbrirDialogNovoUsuario">Novo Usuário</MudButton>
+    }
 </div>
 
 <MudAlert Severity="Severity.Info" Class="mb-4">
@@ -54,8 +57,11 @@ else
                 </MudChip>
             </MudTd>
             <MudTd>
-                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" OnClick="@(() => AbrirDialogEditarUsuario(context))" />
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DesativarUsuario(context.Id, context.Nome))" />
+                @if (Permissao.EhAdmin)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" OnClick="@(() => AbrirDialogEditarUsuario(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DesativarUsuario(context.Id, context.Nome))" />
+                }
             </MudTd>
         </RowTemplate>
         <PagerContent>
@@ -88,6 +94,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         DbContext = DbFactory.CreateDbContext();
         await CarregarUsuarios();
     }
@@ -107,7 +114,7 @@ else
         var dialog = await DialogService.ShowAsync<UsuarioDialog>("Novo Usuário", parameters, options);
         var result = await dialog.Result;
 
-        if (!result.Canceled)
+        if (result != null && !result.Canceled)
         {
             await CarregarUsuarios();
             Snackbar.Add("Usuário criado com sucesso!", Severity.Success);

@@ -44,4 +44,9 @@ public interface IAuthService
     /// Retorna a senha gerada para exibição única ao admin.
     /// </summary>
     Task<(bool Sucesso, string Erro, string SenhaGerada)> RedefinirSenhaAsync(int usuarioId);
+
+    /// <summary>
+    /// Exclui um usuário do sistema.
+    /// </summary>
+    Task<(bool Sucesso, string Erro)> ExcluirUsuarioAsync(int usuarioId);
 }

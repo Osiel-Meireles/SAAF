@@ -1,0 +1,288 @@
+@page "/configuracoes/tipos-jazigo"
+@attribute [Authorize(Roles = "Admin")]
+@using Sakrus.Core.Entities
+@using Sakrus.Infrastructure.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@implements IDisposable
+@inject ISnackbar Snackbar
+
+<PageTitle>Tipos de Jazigo — Sakrus</PageTitle>
+
+<div class="d-flex align-center justify-space-between mb-6">
+    <div>
+        <MudText Typo="Typo.h4" Style="font-weight:700;">Tipos de Jazigo</MudText>
+        <MudText Typo="Typo.body2" Style="color:var(--mud-palette-text-secondary);">
+            Cadastre os tipos de jazigo e de revestimento com seus valores anuais de manutenção
+        </MudText>
+    </div>
+</div>
+
+<MudTabs Elevation="1" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-6">
+    <MudTabPanel Text="Tipos de jazigo" Icon="@Icons.Material.Filled.Widgets">
+        <MudTable Items="_modelos" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>Código</MudTh>
+                <MudTh>Nome</MudTh>
+                <MudTh>Valor manutenção anual</MudTh>
+                <MudTh>Ativo</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Código">@context.Codigo</MudTd>
+                <MudTd DataLabel="Nome">@context.Nome</MudTd>
+                <MudTd DataLabel="Valor manutenção anual">@context.ValorManutencaoAnual.ToString("C2")</MudTd>
+                <MudTd DataLabel="Ativo">
+                    <MudSwitch T="bool" Value="context.Ativo" ValueChanged="v => AlternarModeloAsync(context, v)" Color="Color.Success" />
+                </MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditarModelo(context)" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NovoModelo" Class="mt-4">
+            Novo tipo de jazigo
+        </MudButton>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Tipos de revestimento" Icon="@Icons.Material.Filled.FormatPaint">
+        <MudTable Items="_revestimentos" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>Código</MudTh>
+                <MudTh>Nome</MudTh>
+                <MudTh>Valor manutenção anual</MudTh>
+                <MudTh>Ativo</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Código">@context.Codigo</MudTd>
+                <MudTd DataLabel="Nome">@context.Nome</MudTd>
+                <MudTd DataLabel="Valor manutenção anual">@context.ValorManutencaoAnual.ToString("C2")</MudTd>
+                <MudTd DataLabel="Ativo">
+                    <MudSwitch T="bool" Value="context.Ativo" ValueChanged="v => AlternarRevestimentoAsync(context, v)" Color="Color.Success" />
+                </MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditarRevestimento(context)" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NovoRevestimento" Class="mt-4">
+            Novo tipo de revestimento
+        </MudButton>
+    </MudTabPanel>
+</MudTabs>
+
+<MudDialog @bind-Visible="_dialogAberto" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@_tituloDialog</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="_formValido">
+            <MudGrid>
+                <MudItem xs="12" sm="4">
+                    <MudTextField @bind-Value="_codigo" Label="Código" MaxLength="20" />
+                </MudItem>
+                <MudItem xs="12" sm="8">
+                    <MudTextField @bind-Value="_nome" Label="Nome" MaxLength="@_maxNome" Required="true" RequiredError="Informe o nome" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="decimal" @bind-Value="_valorManutencaoAnual" Label="Valor manutenção anual" Min="0m" Format="N2" HideSpinButtons="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSwitch T="bool" @bind-Value="_ativo" Label="Ativo" Color="Color.Success" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _dialogAberto = false" Disabled="_salvando">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Salvar" Disabled="@(!_formValido || _salvando)">Salvar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private ApplicationDbContext _db = default!;
+
+    public void Dispose()
+    {
+        _db?.Dispose();
+    }
+
+    private List<ModeloJazigo> _modelos = new();
+    private List<TipoRevestimento> _revestimentos = new();
+
+    private MudForm _form = null!;
+    private bool _formValido;
+    private bool _salvando;
+
+    private bool _dialogAberto;
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
+    private string _tituloDialog = string.Empty;
+    private bool _editandoRevestimento;
+    private int? _editandoId;
+    private string? _codigo;
+    private string _nome = string.Empty;
+    private decimal _valorManutencaoAnual;
+    private bool _ativo = true;
+    private int _maxNome = 100;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _db = DbFactory.CreateDbContext();
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        _modelos = await _db.ModelosJazigos.OrderBy(m => m.Nome).ToListAsync();
+        _revestimentos = await _db.TiposRevestimento.OrderBy(t => t.Nome).ToListAsync();
+    }
+
+    private void NovoModelo()
+    {
+        _editandoRevestimento = false;
+        _editandoId = null;
+        _tituloDialog = "Novo tipo de jazigo";
+        _maxNome = 100;
+        _codigo = null;
+        _nome = string.Empty;
+        _valorManutencaoAnual = 0m;
+        _ativo = true;
+        _dialogAberto = true;
+    }
+
+    private void EditarModelo(ModeloJazigo modelo)
+    {
+        _editandoRevestimento = false;
+        _editandoId = modelo.Id;
+        _tituloDialog = "Editar tipo de jazigo";
+        _maxNome = 100;
+        _codigo = modelo.Codigo;
+        _nome = modelo.Nome;
+        _valorManutencaoAnual = modelo.ValorManutencaoAnual;
+        _ativo = modelo.Ativo;
+        _dialogAberto = true;
+    }
+
+    private void NovoRevestimento()
+    {
+        _editandoRevestimento = true;
+        _editandoId = null;
+        _tituloDialog = "Novo tipo de revestimento";
+        _maxNome = 150;
+        _codigo = null;
+        _nome = string.Empty;
+        _valorManutencaoAnual = 0m;
+        _ativo = true;
+        _dialogAberto = true;
+    }
+
+    private void EditarRevestimento(TipoRevestimento tipo)
+    {
+        _editandoRevestimento = true;
+        _editandoId = tipo.Id;
+        _tituloDialog = "Editar tipo de revestimento";
+        _maxNome = 150;
+        _codigo = tipo.Codigo;
+        _nome = tipo.Nome;
+        _valorManutencaoAnual = tipo.ValorManutencaoAnual;
+        _ativo = tipo.Ativo;
+        _dialogAberto = true;
+    }
+
+    private async Task Salvar()
+    {
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        var nome = (_nome ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(nome))
+        {
+            Snackbar.Add("Informe o nome.", Severity.Warning);
+            return;
+        }
+
+        if (_valorManutencaoAnual < 0m)
+        {
+            Snackbar.Add("O valor de manutenção não pode ser negativo.", Severity.Warning);
+            return;
+        }
+
+        var duplicado = _editandoRevestimento
+            ? await _db.TiposRevestimento.AnyAsync(t => t.Id != (_editandoId ?? 0) && t.Nome.ToLower().Trim() == nome.ToLower())
+            : await _db.ModelosJazigos.AnyAsync(m => m.Id != (_editandoId ?? 0) && m.Nome.ToLower().Trim() == nome.ToLower());
+
+        if (duplicado)
+        {
+            Snackbar.Add("Já existe um registro com este nome.", Severity.Warning);
+            return;
+        }
+
+        _salvando = true;
+        try
+        {
+            if (_editandoRevestimento)
+            {
+                var tipo = _editandoId.HasValue
+                    ? await _db.TiposRevestimento.FirstOrDefaultAsync(t => t.Id == _editandoId.Value)
+                    : null;
+
+                if (tipo == null)
+                {
+                    tipo = new TipoRevestimento();
+                    _db.TiposRevestimento.Add(tipo);
+                }
+
+                tipo.Codigo = string.IsNullOrWhiteSpace(_codigo) ? null : _codigo.Trim();
+                tipo.Nome = nome;
+                tipo.ValorManutencaoAnual = _valorManutencaoAnual;
+                tipo.Ativo = _ativo;
+            }
+            else
+            {
+                var modelo = _editandoId.HasValue
+                    ? await _db.ModelosJazigos.FirstOrDefaultAsync(m => m.Id == _editandoId.Value)
+                    : null;
+
+                if (modelo == null)
+                {
+                    modelo = new ModeloJazigo();
+                    _db.ModelosJazigos.Add(modelo);
+                }
+
+                modelo.Codigo = string.IsNullOrWhiteSpace(_codigo) ? null : _codigo.Trim();
+                modelo.Nome = nome;
+                modelo.ValorManutencaoAnual = _valorManutencaoAnual;
+                modelo.Ativo = _ativo;
+            }
+
+            await _db.SaveChangesAsync();
+            await CarregarAsync();
+
+            _dialogAberto = false;
+            Snackbar.Add("Registro salvo com sucesso.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erro ao salvar o registro: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private async Task AlternarModeloAsync(ModeloJazigo modelo, bool ativo)
+    {
+        modelo.Ativo = ativo;
+        await _db.SaveChangesAsync();
+        Snackbar.Add(ativo ? "Tipo de jazigo ativado." : "Tipo de jazigo desativado.", Severity.Success);
+    }
+
+    private async Task AlternarRevestimentoAsync(TipoRevestimento tipo, bool ativo)
+    {
+        tipo.Ativo = ativo;
+        await _db.SaveChangesAsync();
+        Snackbar.Add(ativo ? "Tipo de revestimento ativado." : "Tipo de revestimento desativado.", Severity.Success);
+    }
+}

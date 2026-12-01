@@ -22,6 +22,7 @@ public class ApplicationDbContext : DbContext
     // Novas Entidades
     public DbSet<ConfiguracaoFinanceira> ConfiguracoesFinanceiras { get; set; }
     public DbSet<ModeloJazigo> ModelosJazigos { get; set; }
+    public DbSet<TipoRevestimento> TiposRevestimento { get; set; }
     public DbSet<Jazigo> Jazigos { get; set; }
     public DbSet<ExumacaoRegistro> ExumacoesRegistros { get; set; }
     public DbSet<HistoricoTitularidadeJazigo> HistoricoTitularidadeJazigos { get; set; }
@@ -81,6 +82,10 @@ public class ApplicationDbContext : DbContext
         modelBuilder.Entity<ModeloJazigo>().Property(m => m.PercentualManutencao).HasPrecision(5, 2);
         modelBuilder.Entity<ModeloJazigo>().Property(m => m.TaxaConstrucao).HasPrecision(10, 2);
         modelBuilder.Entity<ModeloJazigo>().Property(m => m.ValorManutencaoAnual).HasPrecision(10, 2);
+        modelBuilder.Entity<ModeloJazigo>().Property(m => m.Codigo).HasMaxLength(20);
+        modelBuilder.Entity<TipoRevestimento>().Property(t => t.Nome).HasMaxLength(150).IsRequired();
+        modelBuilder.Entity<TipoRevestimento>().Property(t => t.Codigo).HasMaxLength(20);
+        modelBuilder.Entity<TipoRevestimento>().Property(t => t.ValorManutencaoAnual).HasPrecision(10, 2);
         
         // Precisão Estoque
         modelBuilder.Entity<ProdutoEstoque>().Property(p => p.Custo).HasPrecision(10, 2);
@@ -240,6 +245,7 @@ public class ApplicationDbContext : DbContext
         modelBuilder.Entity<Jazigo>().Property(j => j.Comprimento).HasPrecision(10, 2);
         modelBuilder.Entity<Jazigo>().HasOne(j => j.Cemiterio).WithMany().HasForeignKey(j => j.CemiterioId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Jazigo>().HasOne(j => j.ClassificacaoEspaco).WithMany().HasForeignKey(j => j.ClassificacaoEspacoId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Jazigo>().HasOne(j => j.TipoRevestimento).WithMany().HasForeignKey(j => j.TipoRevestimentoId).OnDelete(DeleteBehavior.Restrict).IsRequired(false);
 
         // GavetaPublica: novas FKs
         modelBuilder.Entity<GavetaPublica>().HasOne(g => g.Cemiterio).WithMany().HasForeignKey(g => g.CemiterioId).OnDelete(DeleteBehavior.Restrict);

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Sakrus.Core.Entities;
+using Sakrus.Core.Helpers;
 using Sakrus.Infrastructure.Data;
 
 namespace Sakrus.Services;
@@ -194,10 +195,13 @@ public class JazigoService : IJazigoService
     {
         using var _context = await _dbFactory.CreateDbContextAsync();
         // Utiliza transação para garantir consistência dos dados
-        using var transaction = await _context.Database.BeginTransactionAsync();
+        using var transaction = _context.Database.IsRelational()
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
         try
         {
             var jazigo = await _context.Jazigos
+                .Include(j => j.Gavetas)
                 .FirstOrDefaultAsync(j => j.Id == jazigoId);
 
             if (jazigo == null || !jazigo.Ocupado)
@@ -232,22 +236,24 @@ public class JazigoService : IJazigoService
             falecido.Status = StatusFalecido.Exumado;
             _context.Falecidos.Update(falecido);
 
-            // Verifica via query direta ao banco se restam outros falecidos neste jazigo
-            var existeOutroFalecido = await _context.Falecidos
-                .AnyAsync(f => f.JazigoId == jazigoId && f.Id != falecidoId);
-
-            if (!existeOutroFalecido)
+            // Libera a gaveta que guardava o falecido exumado
+            var gaveta = jazigo.Gavetas.FirstOrDefault(g => g.FalecidoId == falecidoId);
+            if (gaveta != null)
             {
-                jazigo.Ocupado = false;
-                _context.Jazigos.Update(jazigo);
+                gaveta.FalecidoId = null;
+                gaveta.DataSepultamento = null;
+                _context.Gavetas.Update(gaveta);
             }
+
+            jazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(jazigo, DateTime.UtcNow);
+            _context.Jazigos.Update(jazigo);
             
             await _context.SaveChangesAsync();
-            await transaction.CommitAsync();
+            if (transaction != null) await transaction.CommitAsync();
         }
         catch
         {
-            await transaction.RollbackAsync();
+            if (transaction != null) await transaction.RollbackAsync();
             throw;
         }
         // Após a transação, tenta desfazer a divisão automaticamente se aplicável

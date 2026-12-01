@@ -81,7 +81,7 @@ else
                            StartIcon="@Icons.Material.Filled.Description">
                     Documentos
                 </MudButton>
-                @if (context.Titular == null)
+                @if (context.Titular == null && Permissao.PodeEditar)
                 {
                     <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Class="ml-2"
                                OnClick="@(() => AbrirVincularTitular(context.Jazigo))"
@@ -111,6 +111,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         await LoadData();
     }
 

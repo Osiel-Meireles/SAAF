@@ -42,4 +42,6 @@ public class FakeCurrentUser : ICurrentUserService
     public int? UserId => 1;
 
     public string UserName => "Usuário Teste";
+
+    public int? NivelAcesso => 10;
 }

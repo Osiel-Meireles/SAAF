@@ -52,23 +52,43 @@
     [Parameter] public int Exercicio { get; set; }
     [Parameter] public TipoLancamento Tipo { get; set; }
     [Parameter] public decimal ValorSugerido { get; set; }
+    [Parameter] public int? LancamentoId { get; set; }
 
     private MudForm form = null!;
     private bool formValido;
     private bool salvando;
 
     private int exercicio;
+    private TipoLancamento tipo;
     private decimal valor;
     private DateTime? dataPagamento = DateTime.Today;
     private string? documento;
+    private int? lancamentoId;
 
-    private string TipoLabel => Tipo == TipoLancamento.Concessao ? "Concessão" : "Manutenção";
+    private string TipoLabel => tipo == TipoLancamento.Concessao ? "Concessão" : "Manutenção";
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         DbContext = DbFactory.CreateDbContext();
         exercicio = Exercicio;
+        tipo = Tipo;
         valor = ValorSugerido;
+
+        if (!LancamentoId.HasValue) return;
+
+        var existente = await DbContext.LancamentosFinanceiros
+            .FirstOrDefaultAsync(l => l.Id == LancamentoId.Value);
+
+        if (existente == null) return;
+
+        lancamentoId = existente.Id;
+        exercicio = existente.Exercicio;
+        tipo = existente.Tipo;
+        valor = existente.Valor;
+        dataPagamento = existente.DataPagamento.HasValue
+            ? existente.DataPagamento.Value.ToLocalTime().Date
+            : DateTime.Today;
+        documento = existente.Observacao;
     }
 
     private void Cancelar() => MudDialog.Cancel();
@@ -78,13 +98,37 @@
         await form.Validate();
         if (!form.IsValid) return;
 
+        if (valor <= 0m)
+        {
+            Snackbar.Add("Informe um valor pago maior que zero.", Severity.Warning);
+            return;
+        }
+
+        var anoLimite = DateTime.UtcNow.Year + 1;
+        if (exercicio < 1900 || exercicio > anoLimite)
+        {
+            Snackbar.Add($"O exercício deve estar entre 1900 e {anoLimite}.", Severity.Warning);
+            return;
+        }
+
         salvando = true;
         try
         {
-            var lancamento = await DbContext.LancamentosFinanceiros
-                .Where(l => l.JazigoId == JazigoId && l.Exercicio == exercicio && l.Tipo == Tipo && !l.Pago)
-                .OrderBy(l => l.Id)
-                .FirstOrDefaultAsync();
+            LancamentoFinanceiro? lancamento = null;
+
+            if (lancamentoId.HasValue)
+            {
+                lancamento = await DbContext.LancamentosFinanceiros
+                    .FirstOrDefaultAsync(l => l.Id == lancamentoId.Value);
+            }
+
+            if (lancamento == null)
+            {
+                lancamento = await DbContext.LancamentosFinanceiros
+                    .Where(l => l.JazigoId == JazigoId && l.Exercicio == exercicio && l.Tipo == tipo && !l.Pago)
+                    .OrderBy(l => l.Id)
+                    .FirstOrDefaultAsync();
+            }
 
             if (lancamento == null)
             {
@@ -92,11 +136,13 @@
                 {
                     JazigoId = JazigoId,
                     Exercicio = exercicio,
-                    Tipo = Tipo
+                    Tipo = tipo
                 };
                 DbContext.LancamentosFinanceiros.Add(lancamento);
             }
 
+            lancamento.Exercicio = exercicio;
+            lancamento.Tipo = tipo;
             lancamento.Valor = valor;
             lancamento.Pago = true;
             lancamento.DataPagamento = dataPagamento.HasValue
@@ -106,7 +152,7 @@
 
             await DbContext.SaveChangesAsync();
 
-            Snackbar.Add($"Pagamento de {TipoLabel} ({exercicio}) registrado com sucesso.", Severity.Success);
+            Snackbar.Add($"Pagamento de {TipoLabel} ({exercicio}) {(lancamentoId.HasValue ? "atualizado" : "registrado")} com sucesso.", Severity.Success);
             MudDialog.Close(DialogResult.Ok(true));
         }
         catch (Exception ex)

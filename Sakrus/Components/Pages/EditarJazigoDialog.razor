@@ -36,7 +36,17 @@
                     </MudItem>
 
                     <MudItem xs="12" sm="6">
-                        <MudTextField @bind-Value="revestimento" Label="Revestimento" MaxLength="150" />
+                        <MudSelect T="int?" Label="Revestimento" @bind-Value="tipoRevestimentoId" Clearable="true">
+                            <MudSelectItem T="int?" Value="@((int?)null)">Não informado</MudSelectItem>
+                            @foreach (var tipo in tiposRevestimento)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)tipo.Id)">@tipo.Nome</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+
+                    <MudItem xs="12" sm="6">
+                        <MudDatePicker @bind-Date="dataAquisicao" Label="Data de aquisição" DateFormat="dd/MM/yyyy" />
                     </MudItem>
 
                     <MudItem xs="12" sm="6">
@@ -91,9 +101,11 @@
 
     private Jazigo? jazigo;
     private List<ModeloJazigo> modelos = new();
+    private List<TipoRevestimento> tiposRevestimento = new();
 
     private int modeloId;
-    private string? revestimento;
+    private int? tipoRevestimentoId;
+    private DateTime? dataAquisicao;
     private int? quantidadeGavetas;
     private int? quantidadeGavetasOssuario;
     private decimal? largura;
@@ -111,13 +123,23 @@
     protected override async Task OnInitializedAsync()
     {
         DbContext = DbFactory.CreateDbContext();
-        modelos = await DbContext.ModelosJazigos.OrderBy(m => m.Nome).ToListAsync();
         jazigo = await DbContext.Jazigos.FirstOrDefaultAsync(j => j.Id == JazigoId);
+
+        modelos = await DbContext.ModelosJazigos
+            .Where(m => m.Ativo || m.Id == (jazigo == null ? 0 : jazigo.ModeloJazigoId))
+            .OrderBy(m => m.Nome)
+            .ToListAsync();
+
+        tiposRevestimento = await DbContext.TiposRevestimento
+            .Where(t => t.Ativo || t.Id == (jazigo == null ? 0 : (jazigo.TipoRevestimentoId ?? 0)))
+            .OrderBy(t => t.Nome)
+            .ToListAsync();
 
         if (jazigo != null)
         {
             modeloId = jazigo.ModeloJazigoId;
-            revestimento = jazigo.Revestimento;
+            tipoRevestimentoId = jazigo.TipoRevestimentoId;
+            dataAquisicao = jazigo.DataAquisicao?.Date;
             quantidadeGavetas = jazigo.QuantidadeGavetas;
             quantidadeGavetasOssuario = jazigo.QuantidadeGavetasOssuario;
             largura = jazigo.Largura;
@@ -145,7 +167,12 @@
         try
         {
             jazigo.ModeloJazigoId = modeloId;
-            jazigo.Revestimento = string.IsNullOrWhiteSpace(revestimento) ? null : revestimento.Trim();
+            jazigo.TipoRevestimentoId = tipoRevestimentoId;
+            if (tipoRevestimentoId.HasValue)
+                jazigo.Revestimento = tiposRevestimento.FirstOrDefault(t => t.Id == tipoRevestimentoId.Value)?.Nome;
+            jazigo.DataAquisicao = dataAquisicao.HasValue
+                ? DateTime.SpecifyKind(dataAquisicao.Value.Date, DateTimeKind.Utc)
+                : null;
             jazigo.QuantidadeGavetas = quantidadeGavetas;
             jazigo.QuantidadeGavetasOssuario = quantidadeGavetasOssuario;
             jazigo.Largura = largura;
@@ -153,6 +180,13 @@
 
             DbContext.Jazigos.Update(jazigo);
             await DbContext.SaveChangesAsync();
+
+            var mensagemGavetas = await GavetaService.SincronizarGavetasAsync(DbContext, jazigo.Id);
+            if (mensagemGavetas != null)
+            {
+                Snackbar.Add(mensagemGavetas, Severity.Warning);
+                return;
+            }
 
             Snackbar.Add("Dados do jazigo atualizados com sucesso.", Severity.Success);
             MudDialog.Close(DialogResult.Ok(true));

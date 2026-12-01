@@ -1,5 +1,6 @@
 @using MudBlazor
 @using Sakrus.Core.Entities
+@using Sakrus.Core.Helpers
 @using Sakrus.Infrastructure.Data
 @using Microsoft.EntityFrameworkCore
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
@@ -39,6 +40,10 @@
                     <MudText Typo="Typo.caption">Ocupado</MudText>
                 </div>
                 <div class="d-flex align-center gap-1">
+                    <div class="legend-box" style="background-color:#ff9800;"></div>
+                    <MudText Typo="Typo.caption">Liberada para novo sepultamento (5 anos)</MudText>
+                </div>
+                <div class="d-flex align-center gap-1">
                     <div class="legend-box" style="background-color:#1976d2;"></div>
                     <MudText Typo="Typo.caption">Selecionado</MudText>
                 </div>
@@ -74,27 +79,53 @@
                                                         @foreach (var jazigo in alaGroup.Value)
                                                         {
                                                             var jIsSelected = selectedJazigoId == jazigo.Id;
+                                                            var jDisponivel = JazigoSelecionavel(jazigo);
                                                             var jCorFundo  = jIsSelected    ? "#1976d2"
-                                                                           : jazigo.Ocupado ? "#f44336"
-                                                                           : "#4caf50";
-                                                            var jTooltip = jazigo.Ocupado
+                                                                           : jDisponivel ? "#4caf50"
+                                                                           : "#f44336";
+                                                            var jTooltip = !jDisponivel
                                                                 ? $"Lote {jazigo.NumeroLote} — Ocupado"
                                                                 : jIsSelected
                                                                     ? $"Lote {jazigo.NumeroLote} — SELECIONADO ✓"
                                                                     : $"Lote {jazigo.NumeroLote} — Livre (clique para selecionar)";
 
-                                                            <MudTooltip Text="@jTooltip">
-                                                                <MudPaper Class="@($"d-flex flex-column align-center justify-center map-box-sel {(!jazigo.Ocupado ? "cursor-pointer" : "")}")"
-                                                                          Style="@($"background-color:{jCorFundo}; color:white; opacity:{(!jazigo.Ocupado || jIsSelected ? "1" : "0.5")};")"
-                                                                          Elevation="2"
-                                                                          @onclick="@(() => SelecionarJazigo(jazigo))">
-                                                                    <MudText Typo="Typo.caption" Class="font-weight-bold sel-label">@jazigo.NumeroLote</MudText>
-                                                                    @if (jIsSelected)
-                                                                    {
-                                                                        <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" Style="font-size:0.75rem;" />
-                                                                    }
-                                                                </MudPaper>
-                                                            </MudTooltip>
+                                                            <div class="d-flex flex-column align-center gap-1">
+                                                                <MudTooltip Text="@jTooltip">
+                                                                    <MudPaper Class="@($"d-flex flex-column align-center justify-center map-box-sel {(jDisponivel ? "cursor-pointer" : "")}")"
+                                                                              Style="@($"background-color:{jCorFundo}; color:white; opacity:{(jDisponivel || jIsSelected ? "1" : "0.5")};")"
+                                                                              Elevation="2"
+                                                                              @onclick="@(() => SelecionarJazigo(jazigo))">
+                                                                        <MudText Typo="Typo.caption" Class="font-weight-bold sel-label">@jazigo.NumeroLote</MudText>
+                                                                        @if (jIsSelected)
+                                                                        {
+                                                                            <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" Style="font-size:0.75rem;" />
+                                                                        }
+                                                                    </MudPaper>
+                                                                </MudTooltip>
+                                                                @if (jazigo.Gavetas.Any())
+                                                                {
+                                                                    <div class="d-flex flex-wrap gap-1 justify-center" style="max-width:132px;">
+                                                                        @foreach (var gaveta in jazigo.Gavetas.OrdenarPor(g => g.Numero))
+                                                                        {
+                                                                            var gIsSelected = selectedGavetaParticularId == gaveta.Id;
+                                                                            var gDisponivel = GavetaDisponivel(gaveta);
+                                                                            var gCorFundo   = gIsSelected    ? "#1976d2"
+                                                                                            : !RegrasGaveta.EstaOcupada(gaveta) ? "#4caf50"
+                                                                                            : gDisponivel ? "#ff9800"
+                                                                                            : "#f44336";
+
+                                                                            <MudTooltip Text="@($"Gaveta {gaveta.Numero} — {SituacaoGaveta(gaveta)}")">
+                                                                                <MudPaper Class="@($"d-flex align-center justify-center gaveta-box-sel {(gDisponivel ? "cursor-pointer" : "")}")"
+                                                                                          Style="@($"background-color:{gCorFundo}; color:white; opacity:{(gDisponivel || gIsSelected ? "1" : "0.5")};")"
+                                                                                          Elevation="1"
+                                                                                          @onclick="@(() => SelecionarGavetaParticular(jazigo, gaveta))">
+                                                                                    <MudText Typo="Typo.caption" Class="font-weight-bold sel-label">@gaveta.Numero</MudText>
+                                                                                </MudPaper>
+                                                                            </MudTooltip>
+                                                                        }
+                                                                    </div>
+                                                                }
+                                                            </div>
                                                         }
                                                     </div>
                                                 </MudCard>
@@ -212,6 +243,16 @@
         box-shadow: 0 4px 12px rgba(0,0,0,0.35) !important;
         z-index: 10;
     }
+    .gaveta-box-sel {
+        width: 30px;
+        height: 26px;
+        border-radius: 4px;
+    }
+    .gaveta-box-sel.cursor-pointer:hover {
+        transform: scale(1.15);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.35) !important;
+        z-index: 10;
+    }
     .legend-box {
         width: 14px;
         height: 14px;
@@ -248,9 +289,25 @@
     // Seleção corrente
     private int? selectedJazigoId;
     private int? selectedGavetaId;
+    private int? selectedGavetaParticularId;
+    private string? selectedGavetaParticularNumero;
     private string descricaoSelecionado = "";
     private Jazigo?     _jazigoSelecionado;
     private GavetaPublica? _gavetaSelecionada;
+
+    private readonly DateTime referencia = DateTime.UtcNow;
+
+    private bool GavetaDisponivel(Gaveta gaveta) => RegrasGaveta.EstaDisponivel(gaveta, referencia);
+
+    private string SituacaoGaveta(Gaveta gaveta)
+        => !RegrasGaveta.EstaOcupada(gaveta)
+            ? "Livre"
+            : RegrasGaveta.PodeReutilizar(gaveta, referencia)
+                ? "Liberada para novo sepultamento (5 anos)"
+                : "Ocupada";
+
+    private bool JazigoSelecionavel(Jazigo jazigo)
+        => jazigo.Gavetas.Any() ? jazigo.Gavetas.Any(GavetaDisponivel) : !jazigo.Ocupado;
 
     protected override async Task OnInitializedAsync()
     {
@@ -267,6 +324,7 @@
         {
             var todosJazigos = await db.Jazigos
                 .Include(j => j.Falecidos)
+                .Include(j => j.Gavetas)
                 .Where(j => !db.Jazigos.Any(filho => filho.JazigoPaiId == j.Id))
                 .Where(j => j.IsInfantil == FalecidoIsInfantil)          // Regra de negócio
                 // Apenas jazigos com pelo menos um proprietário/responsável ativo vinculado
@@ -329,13 +387,29 @@
 
     private void SelecionarJazigo(Jazigo jazigo)
     {
-        if (jazigo.Ocupado) return;
+        if (!JazigoSelecionavel(jazigo)) return;
 
         selectedJazigoId   = jazigo.Id;
         selectedGavetaId   = null;
+        selectedGavetaParticularId = null;
+        selectedGavetaParticularNumero = null;
         _jazigoSelecionado = jazigo;
         _gavetaSelecionada = null;
         descricaoSelecionado = $"Jazigo {jazigo.CodigoIdentificador}  |  Quadra {jazigo.Quadra}  ·  Ala {jazigo.Ala}  ·  Lote {jazigo.NumeroLote}";
+        StateHasChanged();
+    }
+
+    private void SelecionarGavetaParticular(Jazigo jazigo, Gaveta gaveta)
+    {
+        if (!GavetaDisponivel(gaveta)) return;
+
+        selectedJazigoId   = jazigo.Id;
+        selectedGavetaId   = null;
+        selectedGavetaParticularId = gaveta.Id;
+        selectedGavetaParticularNumero = gaveta.Numero;
+        _jazigoSelecionado = jazigo;
+        _gavetaSelecionada = null;
+        descricaoSelecionado = $"Jazigo {jazigo.CodigoIdentificador}  |  Gaveta {gaveta.Numero}  ·  Quadra {jazigo.Quadra}  ·  Ala {jazigo.Ala}  ·  Lote {jazigo.NumeroLote}";
         StateHasChanged();
     }
 
@@ -345,6 +419,8 @@
 
         selectedGavetaId   = gaveta.Id;
         selectedJazigoId   = null;
+        selectedGavetaParticularId = null;
+        selectedGavetaParticularNumero = null;
         _gavetaSelecionada = gaveta;
         _jazigoSelecionado = null;
         descricaoSelecionado = $"Gaveta {gaveta.NumeroGaveta}  |  Setor {gaveta.Setor}  ·  Quadra {gaveta.Quadra}";
@@ -355,6 +431,8 @@
     {
         selectedJazigoId   = null;
         selectedGavetaId   = null;
+        selectedGavetaParticularId = null;
+        selectedGavetaParticularNumero = null;
         _jazigoSelecionado = null;
         _gavetaSelecionada = null;
         descricaoSelecionado = "";
@@ -365,25 +443,27 @@
 
     private void Confirmar()
     {
-        ResultadoSelecaoLocal resultado;
+        LocalSepultamentoSelecionado resultado;
 
         if (selectedJazigoId.HasValue && _jazigoSelecionado != null)
         {
-            resultado = new ResultadoSelecaoLocal
-            {
-                TipoLocal = "Jazigo",
-                JazigoId  = _jazigoSelecionado.Id,
-                Descricao = descricaoSelecionado
-            };
+            resultado = new LocalSepultamentoSelecionado(
+                "Jazigo",
+                _jazigoSelecionado.Id,
+                selectedGavetaParticularId,
+                selectedGavetaParticularNumero,
+                null,
+                descricaoSelecionado);
         }
         else if (selectedGavetaId.HasValue && _gavetaSelecionada != null)
         {
-            resultado = new ResultadoSelecaoLocal
-            {
-                TipoLocal = "Gaveta",
-                GavetaId  = _gavetaSelecionada.Id,
-                Descricao = descricaoSelecionado
-            };
+            resultado = new LocalSepultamentoSelecionado(
+                "Gaveta",
+                0,
+                null,
+                null,
+                _gavetaSelecionada.Id,
+                descricaoSelecionado);
         }
         else return;
 
@@ -395,11 +475,11 @@
     // ── DTO de resultado ────────────────────────────────────────────────────
 
     /// <summary>Retornado ao dialog pai com os dados do local selecionado.</summary>
-    public class ResultadoSelecaoLocal
-    {
-        public string TipoLocal { get; set; } = "";   // "Jazigo" ou "Gaveta"
-        public int?   JazigoId  { get; set; }
-        public int?   GavetaId  { get; set; }
-        public string Descricao { get; set; } = "";
-    }
+    public record LocalSepultamentoSelecionado(
+        string TipoLocal,
+        int JazigoId,
+        int? GavetaId,
+        string? GavetaNumero,
+        int? GavetaPublicaId,
+        string Descricao);
 }

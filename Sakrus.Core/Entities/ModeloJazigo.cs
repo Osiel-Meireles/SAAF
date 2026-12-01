@@ -9,6 +9,11 @@ public class ModeloJazigo
     [Required]
     [MaxLength(100)]
     public string Nome { get; set; } = string.Empty; // Ex: Tradicional, Duplo, Mausoléu
+
+    [MaxLength(20)]
+    public string? Codigo { get; set; }
+
+    public bool Ativo { get; set; } = true;
     
     [Range(0, 100)]
     public decimal PercentualConcessao { get; set; }

@@ -92,6 +92,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         DbContext = DbFactory.CreateDbContext();
         await CarregarDados();
     }

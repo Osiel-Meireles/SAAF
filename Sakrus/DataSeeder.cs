@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Sakrus.Core.Entities;
 using Sakrus.Core.Enums;
+using Sakrus.Core.Helpers;
 using Sakrus.Infrastructure.Data;
+using Sakrus.Services;
 
 namespace Sakrus;
 
@@ -74,22 +76,142 @@ public static class DataSeeder
         await context.SaveChangesAsync();
     }
 
+    private static readonly (string Nome, string? Codigo, decimal ValorManutencaoAnual)[] ModelosJazigoCaafe =
+    {
+        ("Mausoléu", "1107", 68.99m),
+        ("Jazigo com 5 ou mais gavetas", null, 0m),
+        ("Jazigo com 4 gavetas", null, 0m),
+        ("Jazigo com 3 gavetas", null, 0m),
+        ("Jazigo com 2 gavetas", null, 0m),
+        ("Jazigo com 1 gaveta", null, 0m),
+        ("Jazigo social (cova ou sepultura)", null, 0m),
+        ("Jazigo com 6 gavetas e 1 ossuário, modelo padrão", null, 0m),
+        ("Jazigo com 4 gavetas sem galeria, modelo padrão", null, 0m),
+        ("Jazigo com 4 gavetas com galeria", null, 0m),
+        ("Gaveta em jazigo coletivo permanente", "1113", 34.82m),
+        ("Gaveta em ossuário permanente", "1114", 69.66m),
+        ("Gaveta em jazigo coletivo público temporário", "1113", 34.82m),
+        ("Gaveta em ossuário coletivo público permanente", "1114", 69.66m),
+        ("Jazigo infantil com uma gaveta", "1115", 17.37m),
+        ("Gaveta em jazigo coletivo infantil público permanente", "1115", 17.37m),
+        ("Jazigo com duas gavetas", null, 0m),
+        ("Ossuário pequeno", "1297", 34.82m)
+    };
+
+    private static readonly (string Codigo, string Nome, decimal ValorManutencaoAnual)[] TiposRevestimentoCaafe =
+    {
+        ("1156", "Mármore/Granito", 55.55m),
+        ("1157", "Porcelanato/Cerâmica", 48.63m),
+        ("1158", "Sem revestimento", 41.67m)
+    };
+
+    /// <summary>
+    /// Garante os tipos de jazigo e de revestimento da CAAFE.
+    /// Idempotente: insere apenas os nomes ainda inexistentes (comparação sem diferenciar maiúsculas).
+    /// </summary>
+    public static async Task SeedTiposJazigoERevestimentoAsync(ApplicationDbContext context)
+    {
+        var modeloPadrao = await context.ModelosJazigos.FirstOrDefaultAsync(m => m.Nome == "Padrão");
+        var percentualConcessao = modeloPadrao?.PercentualConcessao ?? 100m;
+        var percentualManutencao = modeloPadrao?.PercentualManutencao ?? 0m;
+        var taxaConstrucao = modeloPadrao?.TaxaConstrucao ?? 0m;
+
+        var nomesModelos = (await context.ModelosJazigos.Select(m => m.Nome).ToListAsync())
+            .Select(n => (n ?? string.Empty).Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (nome, codigo, valorManutencaoAnual) in ModelosJazigoCaafe)
+        {
+            if (!nomesModelos.Add(nome)) continue;
+
+            context.ModelosJazigos.Add(new ModeloJazigo
+            {
+                Nome = nome,
+                Codigo = codigo,
+                ValorManutencaoAnual = valorManutencaoAnual,
+                PercentualConcessao = percentualConcessao,
+                PercentualManutencao = percentualManutencao,
+                TaxaConstrucao = taxaConstrucao,
+                Ativo = true
+            });
+        }
+
+        var nomesRevestimentos = (await context.TiposRevestimento.Select(t => t.Nome).ToListAsync())
+            .Select(n => (n ?? string.Empty).Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (codigo, nome, valorManutencaoAnual) in TiposRevestimentoCaafe)
+        {
+            if (!nomesRevestimentos.Add(nome)) continue;
+
+            context.TiposRevestimento.Add(new TipoRevestimento
+            {
+                Codigo = codigo,
+                Nome = nome,
+                ValorManutencaoAnual = valorManutencaoAnual,
+                Ativo = true
+            });
+        }
+
+        await context.SaveChangesAsync();
+    }
+
+    public static async Task SincronizarGavetasExistentesAsync(ApplicationDbContext context)
+    {
+        var jazigosComQuantidade = await context.Jazigos
+            .Where(j => (j.QuantidadeGavetas != null && j.QuantidadeGavetas > 0)
+                     || (j.QuantidadeGavetasOssuario != null && j.QuantidadeGavetasOssuario > 0))
+            .Select(j => j.Id)
+            .ToListAsync();
+
+        foreach (var jazigoId in jazigosComQuantidade)
+        {
+            await GavetaService.SincronizarGavetasAsync(context, jazigoId);
+        }
+
+        var falecidosComGaveta = await context.Gavetas
+            .Where(g => g.FalecidoId != null)
+            .Select(g => g.FalecidoId!.Value)
+            .ToListAsync();
+
+        var sepultadosSemGaveta = await context.Falecidos
+            .Where(f => f.Status == StatusFalecido.Sepultado
+                     && f.JazigoId != null
+                     && !falecidosComGaveta.Contains(f.Id))
+            .ToListAsync();
+
+        foreach (var falecido in sepultadosSemGaveta)
+        {
+            var livres = await context.Gavetas
+                .Where(g => g.JazigoId == falecido.JazigoId!.Value && g.FalecidoId == null)
+                .ToListAsync();
+
+            var gaveta = livres.OrderBy(g => g.Numero, OrdenacaoNatural.Comparador).FirstOrDefault();
+            if (gaveta == null) continue;
+
+            gaveta.FalecidoId = falecido.Id;
+            if (!gaveta.DataSepultamento.HasValue)
+                gaveta.DataSepultamento = falecido.DataSepultamento;
+
+            await context.SaveChangesAsync();
+        }
+
+        var jazigosComGavetas = await context.Jazigos
+            .Where(j => j.Gavetas.Any())
+            .Select(j => j.Id)
+            .ToListAsync();
+
+        foreach (var jazigoId in jazigosComGavetas)
+        {
+            await GavetaService.RecalcularOcupacaoAsync(context, jazigoId);
+        }
+    }
+
     public static async Task SeedLotesAsync(ApplicationDbContext context)
     {
-        // Limpar dados anteriores de Jazigos, Gavetas e Ossuarios gerados pelo seed incorreto
-        // ATENÇÃO: Só executa se não houver Falecidos vinculados para evitar perda de dados reais.
-        var hasFalecidos = await context.Falecidos.AnyAsync();
-        if (!hasFalecidos)
-        {
-            await context.Database.ExecuteSqlRawAsync("DELETE FROM \"Jazigos\"; DELETE FROM \"GavetasPublicas\"; DELETE FROM \"Ossuarios\";");
-        }
-        else
-        {
-            // Se já tem falecidos, não podemos apagar. Retorna silenciosamente ou podemos criar uma logica de merge.
-            // Para segurança do seu banco, retornaremos se a base já tiver dados reais em uso.
-            if (await context.Jazigos.AnyAsync(j => j.Quadra == "01" && j.Ala == "01")) 
-                return; 
-        }
+        // Seed idempotente: nunca apaga dados existentes. A malha só é criada quando não há jazigos cadastrados.
+        if (await context.Jazigos.AnyAsync())
+            return;
 
         var modeloPadrao = await context.ModelosJazigos.FirstOrDefaultAsync(m => m.Nome == "Padrão");
         if (modeloPadrao == null)

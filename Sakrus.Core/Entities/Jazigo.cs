@@ -62,6 +62,11 @@ public class Jazigo
     [MaxLength(150)]
     public string? Revestimento { get; set; }
 
+    public int? TipoRevestimentoId { get; set; }
+    public TipoRevestimento? TipoRevestimento { get; set; }
+
+    public DateTime? DataAquisicao { get; set; }
+
     public int? ClassificacaoEspacoId { get; set; }
     public ClassificacaoEspaco? ClassificacaoEspaco { get; set; }
 

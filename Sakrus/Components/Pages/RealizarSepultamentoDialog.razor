@@ -1,5 +1,6 @@
 @using MudBlazor
 @using Sakrus.Core.Entities
+@using Sakrus.Core.Helpers
 @using Sakrus.Infrastructure.Data
 @using Microsoft.EntityFrameworkCore
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
@@ -48,7 +49,7 @@
                     </MudItem>
 
                     <MudItem xs="12">
-                        <MudRadioGroup @bind-Value="tipoLocal" T="string" Required="true">
+                        <MudRadioGroup T="string" Value="@tipoLocal" ValueChanged="OnTipoLocalChanged" Required="true">
                             <MudRadio Value="@("Jazigo")" Color="Color.Primary">Jazigo</MudRadio>
                             <MudRadio Value="@("Gaveta")" Color="Color.Secondary">Gaveta Pública</MudRadio>
                         </MudRadioGroup>
@@ -213,31 +214,26 @@
     private bool gavetaInfantilSelecionada = false;
 
     /// <summary>Resultado retornado pelo dialog do mapa.</summary>
-    private SelecionarLocalSepultamentoDialog.ResultadoSelecaoLocal? localSelecionado;
+    private SelecionarLocalSepultamentoDialog.LocalSepultamentoSelecionado? localSelecionado;
 
     /// <summary>True se o falecido tinha 12 anos ou menos ao falecer.</summary>
     private bool falecidoIsInfantil;
-
-    private string _ultimoTipoLocal = "Jazigo";
 
     protected override Task OnInitializedAsync()
     {
         DbContext = DbFactory.CreateDbContext();
         CalcularIsInfantil();
         isPecaAnatomica = TipoRestosMortais == TipoRestosMortais.PecaAnatomica;
-        _ultimoTipoLocal = tipoLocal;
         return Task.CompletedTask;
     }
 
-    protected override void OnParametersSet()
+    /// <summary>Ao trocar o tipo de local, limpa a seleção anterior (tipo incompatível).</summary>
+    private void OnTipoLocalChanged(string valor)
     {
-        // Se o usuário mudar o radio de tipo, limpa a seleção anterior (tipo incompatível)
-        if (tipoLocal != _ultimoTipoLocal)
-        {
-            localSelecionado  = null;
-            tipoLocalAlterado = true;
-            _ultimoTipoLocal  = tipoLocal;
-        }
+        tipoLocal         = valor;
+        localSelecionado  = null;
+        tipoLocalAlterado = true;
+        StateHasChanged();
     }
 
     /// <summary>Calcula se o falecido é infantil com base na DataNascimento vs DataFalecimento.</summary>
@@ -283,11 +279,10 @@
         var result = await dialog.Result;
 
         if (result != null && !result.Canceled &&
-            result.Data is SelecionarLocalSepultamentoDialog.ResultadoSelecaoLocal selecionado)
+            result.Data is SelecionarLocalSepultamentoDialog.LocalSepultamentoSelecionado selecionado)
         {
             localSelecionado = selecionado;
             tipoLocal        = selecionado.TipoLocal;
-            _ultimoTipoLocal = tipoLocal;
             StateHasChanged();
         }
     }
@@ -313,7 +308,9 @@
         isLoading = true;
         StateHasChanged();
 
-        using var transaction = await DbContext.Database.BeginTransactionAsync();
+        using var transaction = DbContext.Database.IsRelational()
+            ? await DbContext.Database.BeginTransactionAsync()
+            : null;
         try
         {
             var atendimento = await DbContext.Atendimentos
@@ -330,9 +327,9 @@
 
             var falecido = atendimento.Falecido;
 
-            // Garantir que a data seja salva como UTC
+            // Garantir que a data seja salva como UTC (somente a data, à meia-noite)
             var dataSep = dataSepultamento.HasValue
-                ? DateTime.SpecifyKind(dataSepultamento.Value, DateTimeKind.Utc)
+                ? DateTime.SpecifyKind(dataSepultamento.Value.Date, DateTimeKind.Utc)
                 : DateTime.UtcNow;
 
             atendimento.DataSepultamento    = dataSep;
@@ -341,35 +338,83 @@
             // ── Jazigo ────────────────────────────────────────────────────────
             if (localSelecionado.TipoLocal == "Jazigo")
             {
-                if (!localSelecionado.JazigoId.HasValue)
-                {
-                    Snackbar.Add("Nenhum jazigo selecionado.", Severity.Error);
-                    isLoading = false; StateHasChanged(); return;
-                }
-
-                var jazigo = await DbContext.Jazigos.FindAsync(localSelecionado.JazigoId.Value);
+                var jazigo = await DbContext.Jazigos
+                    .Include(j => j.Gavetas)
+                    .FirstOrDefaultAsync(j => j.Id == localSelecionado.JazigoId);
                 if (jazigo == null)
                 {
                     Snackbar.Add("Jazigo não encontrado.", Severity.Error);
                     isLoading = false; StateHasChanged(); return;
                 }
 
+                if (jazigo.Gavetas.Count > 0 && !localSelecionado.GavetaId.HasValue)
+                {
+                    Snackbar.Add("Este jazigo possui gavetas. Selecione a gaveta para o sepultamento.", Severity.Warning);
+                    isLoading = false; StateHasChanged(); return;
+                }
+
+                if (localSelecionado.GavetaId.HasValue)
+                {
+                    var gaveta = await DbContext.Gavetas
+                        .FirstOrDefaultAsync(g => g.Id == localSelecionado.GavetaId.Value);
+                    if (gaveta == null)
+                    {
+                        Snackbar.Add("Gaveta não encontrada.", Severity.Error);
+                        isLoading = false; StateHasChanged(); return;
+                    }
+
+                    if (RegrasGaveta.EstaOcupada(gaveta) && !RegrasGaveta.PodeReutilizar(gaveta, DateTime.UtcNow))
+                    {
+                        var liberacao = RegrasGaveta.DataLiberacao(gaveta);
+                        Snackbar.Add($"A gaveta {gaveta.Numero} está ocupada e só poderá ser reutilizada a partir de {liberacao:dd/MM/yyyy}.", Severity.Error);
+                        isLoading = false; StateHasChanged(); return;
+                    }
+
+                    if (RegrasGaveta.EstaOcupada(gaveta) && gaveta.FalecidoId.HasValue)
+                    {
+                        var anterior = await DbContext.Falecidos
+                            .FirstOrDefaultAsync(f => f.Id == gaveta.FalecidoId.Value);
+                        if (anterior != null)
+                        {
+                            anterior.Status = StatusFalecido.Exumado;
+                            DbContext.Falecidos.Update(anterior);
+
+                            DbContext.ExumacoesRegistros.Add(new ExumacaoRegistro
+                            {
+                                FalecidoId = anterior.Id,
+                                JazigoId = jazigo.Id,
+                                DataAutorizacao = DateTime.UtcNow,
+                                DataExecucao = DateTime.UtcNow,
+                                HorarioExecucao = DateTime.UtcNow.TimeOfDay,
+                                Executor = ExecutorExumacao.CemiterioMunicipal,
+                                Observacoes = "Redução na mesma gaveta"
+                            });
+                        }
+                    }
+
+                    gaveta.FalecidoId = falecido.Id;
+                    gaveta.DataSepultamento = dataSep;
+                    DbContext.Gavetas.Update(gaveta);
+                }
+
                 falecido.JazigoId = jazigo.Id;
-                jazigo.Ocupado    = true;
-                atendimento.LocalSepultamento = $"Jazigo {jazigo.CodigoIdentificador}";
+                jazigo.Ocupado    = RegrasGaveta.RecalcularOcupacao(jazigo, DateTime.UtcNow);
+                atendimento.LocalSepultamento = localSelecionado.GavetaId.HasValue
+                    ? $"Jazigo {jazigo.CodigoIdentificador} - Gaveta {localSelecionado.GavetaNumero}"
+                    : $"Jazigo {jazigo.CodigoIdentificador}";
 
                 DbContext.Jazigos.Update(jazigo);
             }
             // ── Gaveta Pública ────────────────────────────────────────────────
             else if (localSelecionado.TipoLocal == "Gaveta")
             {
-                if (!localSelecionado.GavetaId.HasValue)
+                if (!localSelecionado.GavetaPublicaId.HasValue)
                 {
                     Snackbar.Add("Nenhuma gaveta selecionada.", Severity.Error);
                     isLoading = false; StateHasChanged(); return;
                 }
 
-                var gaveta = await DbContext.GavetasPublicas.FindAsync(localSelecionado.GavetaId.Value);
+                var gaveta = await DbContext.GavetasPublicas.FindAsync(localSelecionado.GavetaPublicaId.Value);
                 if (gaveta == null || gaveta.Ocupada)
                 {
                     Snackbar.Add("Gaveta não disponível.", Severity.Error);
@@ -392,14 +437,14 @@
             DbContext.Atendimentos.Update(atendimento);
 
             await DbContext.SaveChangesAsync();
-            await transaction.CommitAsync();
+            if (transaction != null) await transaction.CommitAsync();
 
             Snackbar.Add($"Sepultamento de {FalecidoNome} realizado com sucesso!", Severity.Success);
             MudDialog.Close(DialogResult.Ok(true));
         }
         catch (Exception ex)
         {
-            await transaction.RollbackAsync();
+            if (transaction != null) await transaction.RollbackAsync();
             Snackbar.Add($"Erro ao realizar sepultamento: {ex.Message}", Severity.Error);
             isLoading = false;
             StateHasChanged();

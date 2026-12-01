@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Bunit;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -22,6 +24,18 @@ namespace Sakrus.Tests;
 /// </summary>
 public class ObitosPageTests : TestContext
 {
+    private sealed class AdminAuthenticationStateProvider : AuthenticationStateProvider
+    {
+        private static readonly AuthenticationState Estado = new(new ClaimsPrincipal(new ClaimsIdentity(new[]
+        {
+            new Claim(ClaimTypes.Name, "admin.teste"),
+            new Claim(ClaimTypes.Role, "Admin"),
+            new Claim("NivelAcesso", "10")
+        }, "Teste")));
+
+        public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(Estado);
+    }
+
     private readonly Mock<IDialogService> _dialogServiceMock;
     private readonly Mock<ISnackbar> _snackbarMock;
     private readonly Mock<IDbContextFactory<ApplicationDbContext>> _dbFactoryMock;
@@ -48,6 +62,9 @@ public class ObitosPageTests : TestContext
         
         // RelatorioService injected as concrete class
         Services.AddScoped<RelatorioService>();
+
+        Services.AddScoped<AuthenticationStateProvider, AdminAuthenticationStateProvider>();
+        Services.AddScoped<PermissaoService>();
 
         // Configurar JS Interop Mock (MudBlazor precisa disso)
         JSInterop.Mode = JSRuntimeMode.Loose;

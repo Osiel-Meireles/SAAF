@@ -184,6 +184,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         await CarregarMapaAsync();
     }
 

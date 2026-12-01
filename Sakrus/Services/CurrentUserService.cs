@@ -9,6 +9,7 @@ public class CurrentUserService : ICurrentUserService
 {
     private readonly AuthenticationStateProvider _authStateProvider;
     private readonly ILogger<CurrentUserService> _logger;
+    private AuthenticationState? _estadoCache;
 
     public CurrentUserService(AuthenticationStateProvider authStateProvider, ILogger<CurrentUserService> logger)
     {
@@ -16,34 +17,38 @@ public class CurrentUserService : ICurrentUserService
         _logger = logger;
     }
 
+    private ClaimsPrincipal? ObterUsuario()
+    {
+        try
+        {
+            var tarefa = _authStateProvider.GetAuthenticationStateAsync();
+            if (tarefa.IsCompletedSuccessfully)
+            {
+                _estadoCache = tarefa.Result;
+                return _estadoCache.User;
+            }
+
+            return _estadoCache?.User;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Falha ao resolver o usuário atual");
+            return null;
+        }
+    }
+
     public int? UserId
     {
         get
         {
-            try
+            var user = ObterUsuario();
+            if (user?.Identity?.IsAuthenticated == true)
             {
-                // Note: GetAuthenticationStateAsync might need to be called synchronously 
-                // or we use the underlying HttpContext in Blazor Server, but since this is 
-                // a synchronous property in the interface, we'll use Task.Run as a workaround
-                // OR we can rely on HttpContextAccessor if available.
-                // Let's use Task.Run for the AuthState.
-                var authStateTask = _authStateProvider.GetAuthenticationStateAsync();
-                var authState = authStateTask.IsCompleted ? authStateTask.Result : authStateTask.GetAwaiter().GetResult();
-                
-                var user = authState.User;
-                if (user.Identity?.IsAuthenticated == true)
+                var idClaim = user.FindFirst(ClaimTypes.NameIdentifier);
+                if (idClaim != null && int.TryParse(idClaim.Value, out var uid))
                 {
-                    var idClaim = user.FindFirst(ClaimTypes.NameIdentifier);
-                    if (idClaim != null && int.TryParse(idClaim.Value, out var uid))
-                    {
-                        return uid;
-                    }
+                    return uid;
                 }
-            }
-            catch (Exception ex)
-            {
-                // HIGH-05: Log exceções em vez de suprimi-las silenciosamente
-                _logger.LogError(ex, "Falha ao resolver UserId do CurrentUserService");
             }
             return null;
         }
@@ -53,23 +58,29 @@ public class CurrentUserService : ICurrentUserService
     {
         get
         {
-            try
+            var user = ObterUsuario();
+            if (user?.Identity?.IsAuthenticated == true)
             {
-                var authStateTask = _authStateProvider.GetAuthenticationStateAsync();
-                var authState = authStateTask.IsCompleted ? authStateTask.Result : authStateTask.GetAwaiter().GetResult();
-                
-                var user = authState.User;
-                if (user.Identity?.IsAuthenticated == true)
-                {
-                    return user.Identity.Name ?? "Sistema";
-                }
-            }
-            catch (Exception ex)
-            {
-                // HIGH-05: Log exceções em vez de suprimi-las silenciosamente
-                _logger.LogError(ex, "Falha ao resolver UserName do CurrentUserService");
+                return user.Identity.Name ?? "Sistema";
             }
             return "Sistema";
+        }
+    }
+
+    public int? NivelAcesso
+    {
+        get
+        {
+            var user = ObterUsuario();
+            if (user?.Identity?.IsAuthenticated == true)
+            {
+                var nivelClaim = user.FindFirst("NivelAcesso");
+                if (nivelClaim != null && int.TryParse(nivelClaim.Value, out var nivel))
+                {
+                    return nivel;
+                }
+            }
+            return null;
         }
     }
 }

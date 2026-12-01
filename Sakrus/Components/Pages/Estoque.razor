@@ -17,7 +17,10 @@
     <ToolBarContent>
         <MudText Typo="Typo.h6">Produtos Disponíveis</MudText>
         <MudSpacer />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddForm">Novo Produto</MudButton>
+        @if (Permissao.PodeEditar)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddForm">Novo Produto</MudButton>
+        }
     </ToolBarContent>
     <HeaderContent>
         <MudTh>ID</MudTh>
@@ -47,8 +50,11 @@
             }
         </MudTd>
         <MudTd DataLabel="Ações">
-            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditForm(context))" Title="Editar produto" />
-            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeletarProduto(context))" Title="Excluir produto" />
+            @if (Permissao.PodeEditar)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditForm(context))" Title="Editar produto" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeletarProduto(context))" Title="Excluir produto" />
+            }
         </MudTd>
     </RowTemplate>
 </MudTable>
@@ -104,6 +110,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         DbContext = DbFactory.CreateDbContext();
         await LoadData();
     }

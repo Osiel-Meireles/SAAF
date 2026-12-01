@@ -6,6 +6,7 @@ namespace Sakrus.Core.Helpers;
 public static class RegrasDocumentos
 {
     public const int AnosParaExumacao = 5;
+    public const int AnoInicialManutencao = 2020;
     public const int MaxParcelas = 12;
     public const decimal ParcelaMinima = 100m;
 

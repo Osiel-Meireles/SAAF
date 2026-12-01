@@ -27,8 +27,11 @@
         <MudTextField @bind-Value="searchString" Placeholder="Buscar por número, responsável ou assunto..."
                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                       IconSize="Size.Medium" Class="mt-0 mr-4" />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                   OnClick="AbrirNovoProtocolo">Novo Protocolo</MudButton>
+        @if (Permissao.PodeEditar)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="AbrirNovoProtocolo">Novo Protocolo</MudButton>
+        }
     </ToolBarContent>
     <HeaderContent>
         <MudTh>Número</MudTh>
@@ -63,6 +66,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         var anoAtual = DateTime.Now.Year;
         anos = Enumerable.Range(anoAtual - 5, 6).Reverse().ToList();
         anoSelecionado = anoAtual;

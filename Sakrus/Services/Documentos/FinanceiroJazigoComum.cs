@@ -18,6 +18,7 @@ public record LinhaFinanceira(
 {
     public decimal Saldo => Math.Max(0m, ValorDevido - ValorPago);
     public bool EmAberto => Saldo > 0m;
+    public int? LancamentoId { get; init; }
 }
 
 /// <summary>
@@ -60,8 +61,8 @@ public static class FinanceiroJazigoComum
     }
 
     /// <summary>
-    /// Valor anual da manutenção definido pelo tipo de jazigo. Sem valor no tipo,
-    /// usa a taxa de manutenção base da configuração financeira.
+    /// Valor anual da manutenção: prevalece o valor do tipo de jazigo; na ausência dele,
+    /// o valor do tipo de revestimento vinculado; por último, a taxa de manutenção base da configuração financeira.
     /// </summary>
     public static async Task<decimal> ObterValorManutencaoAsync(ApplicationDbContext db, Jazigo jazigo)
     {
@@ -70,6 +71,14 @@ public static class FinanceiroJazigoComum
 
         if (modelo != null && modelo.ValorManutencaoAnual > 0m)
             return modelo.ValorManutencaoAnual;
+
+        var revestimento = jazigo.TipoRevestimento
+            ?? (jazigo.TipoRevestimentoId.HasValue
+                ? await db.TiposRevestimento.FirstOrDefaultAsync(t => t.Id == jazigo.TipoRevestimentoId.Value)
+                : null);
+
+        if (revestimento != null && revestimento.ValorManutencaoAnual > 0m)
+            return revestimento.ValorManutencaoAnual;
 
         var config = await db.ConfiguracoesFinanceiras
             .OrderByDescending(c => c.DataUltimaAtualizacao)
@@ -81,15 +90,26 @@ public static class FinanceiroJazigoComum
     private static bool EhQuadra0102(string? quadra)
     {
         var valor = (quadra ?? string.Empty).Trim();
-        return valor.StartsWith("01", StringComparison.Ordinal)
-            || valor.StartsWith("02", StringComparison.Ordinal);
+        var ponto = valor.IndexOf('.');
+        var segmento = (ponto >= 0 ? valor[..ponto] : valor).Trim();
+        return segmento == "01" || segmento == "1"
+            || segmento == "02" || segmento == "2";
     }
 
     public static DateTime ResolverDataBase(ContextoEmissao ctx, Jazigo jazigo, IReadOnlyList<LancamentoFinanceiro> lancamentos)
+        => ResolverDataBase(jazigo, lancamentos, ctx.Campos.GetData("dataBase"), ctx.DataEmissao);
+
+    public static DateTime ResolverDataBase(
+        Jazigo jazigo,
+        IReadOnlyList<LancamentoFinanceiro> lancamentos,
+        DateTime? dataBase,
+        DateTime dataEmissao)
     {
-        var informada = ctx.Campos.GetData("dataBase");
-        if (informada.HasValue)
-            return informada.Value;
+        if (dataBase.HasValue)
+            return dataBase.Value;
+
+        if (jazigo.DataAquisicao.HasValue && jazigo.DataAquisicao.Value != default)
+            return jazigo.DataAquisicao.Value;
 
         var titular = DadosComuns.TitularAtivo(jazigo);
         if (titular != null && titular.DataAquisicao != default)
@@ -106,7 +126,22 @@ public static class FinanceiroJazigoComum
         var primeiro = lancamentos.OrderBy(l => l.Exercicio).FirstOrDefault();
         return primeiro != null
             ? new DateTime(primeiro.Exercicio, 1, 1)
-            : ctx.DataEmissao.Date;
+            : dataEmissao.Date;
+    }
+
+    public static async Task<IReadOnlyList<LinhaFinanceira>> MontarLancamentosAsync(
+        ApplicationDbContext db,
+        Jazigo jazigo,
+        DateTime referencia)
+    {
+        var lancamentos = await db.LancamentosFinanceiros
+            .Where(l => l.JazigoId == jazigo.Id)
+            .OrderBy(l => l.Exercicio)
+            .ThenBy(l => l.Tipo)
+            .ToListAsync();
+
+        var dataBase = ResolverDataBase(jazigo, lancamentos, null, referencia);
+        return await MontarLancamentosAsync(db, jazigo, dataBase, referencia);
     }
 
     public static async Task<IReadOnlyList<LinhaFinanceira>> MontarLancamentosAsync(
@@ -124,22 +159,25 @@ public static class FinanceiroJazigoComum
         var area = jazigo.AreaM2;
         var valorConcessaoM2 = await ObterValorConcessaoM2Async(db, jazigo);
         var valorManutencao = await ObterValorManutencaoAsync(db, jazigo);
-        var exercicioInicial = dataBase.Year;
+        var anoAquisicao = dataBase.Year;
+        var manutencaoInicial = Math.Max(anoAquisicao, RegrasDocumentos.AnoInicialManutencao);
         var exercicioReferencia = referencia.Year;
         var exercicioMaximo = lancamentos.Count > 0
             ? Math.Max(exercicioReferencia, lancamentos.Max(l => l.Exercicio))
             : exercicioReferencia;
 
-        if (exercicioMaximo < exercicioInicial)
-            exercicioMaximo = exercicioInicial;
+        if (exercicioMaximo < manutencaoInicial)
+            exercicioMaximo = manutencaoInicial;
 
         var linhas = new List<LinhaFinanceira>();
 
-        for (var exercicio = exercicioInicial; exercicio <= exercicioMaximo; exercicio++)
+        for (var exercicio = anoAquisicao; exercicio <= exercicioMaximo; exercicio++)
         {
-            var tipos = exercicio == exercicioInicial
-                ? new[] { TipoLancamento.Concessao, TipoLancamento.Manutencao }
-                : new[] { TipoLancamento.Manutencao };
+            var tipos = new List<TipoLancamento>(2);
+            if (exercicio == anoAquisicao)
+                tipos.Add(TipoLancamento.Concessao);
+            if (exercicio >= manutencaoInicial)
+                tipos.Add(TipoLancamento.Manutencao);
 
             foreach (var tipo in tipos)
             {
@@ -164,7 +202,10 @@ public static class FinanceiroJazigoComum
                     devido,
                     pago,
                     string.IsNullOrWhiteSpace(comprovante) ? null : comprovante,
-                    dataPagamento == default ? null : dataPagamento));
+                    dataPagamento == default ? null : dataPagamento)
+                {
+                    LancamentoId = doAno.Count > 0 ? doAno.Min(l => l.Id) : null
+                });
             }
         }
 

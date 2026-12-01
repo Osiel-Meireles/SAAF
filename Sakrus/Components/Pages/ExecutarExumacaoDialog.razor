@@ -189,7 +189,12 @@
         gaveta.DataOcupacao = null;
         gaveta.DataPrevisaoExumacao = null;
 
+        using var transaction = DbContext.Database.IsRelational()
+            ? await DbContext.Database.BeginTransactionAsync()
+            : null;
+
         await DbContext.SaveChangesAsync();
+        if (transaction != null) await transaction.CommitAsync();
 
         Snackbar.Add($"Exumação concluída! A Gaveta {GavetaNumero} agora está disponível.", Severity.Success);
         MudDialog.Close(DialogResult.Ok(true));

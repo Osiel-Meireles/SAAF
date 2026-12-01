@@ -13,9 +13,12 @@
 
 <div class="d-flex justify-space-between align-center mb-4">
     <MudText Typo="Typo.h4">Gestão de Ossuários</MudText>
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AbrirNovoOssuario">
-        Novo Ossuário
-    </MudButton>
+    @if (Permissao.PodeEditar)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AbrirNovoOssuario">
+            Novo Ossuário
+        </MudButton>
+    }
 </div>
 
 @if (isLoading)
@@ -135,8 +138,11 @@ else
             </MudTd>
             <MudTd DataLabel="Ações">
                 <MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Info" Size="Size.Small" Title="Ver Detalhes" OnClick="@(() => AbrirDetalhes(context.Ossuario))" />
-                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="Editar" OnClick="@(() => AbrirEditar(context.Ossuario))" />
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="Excluir" OnClick="@(() => ExcluirOssuario(context.Ossuario))" Disabled="@(context.QtdFalecidos > 0)" />
+                @if (Permissao.PodeEditar)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="Editar" OnClick="@(() => AbrirEditar(context.Ossuario))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="Excluir" OnClick="@(() => ExcluirOssuario(context.Ossuario))" Disabled="@(context.QtdFalecidos > 0)" />
+                }
             </MudTd>
         </RowTemplate>
         <PagerContent>
@@ -176,6 +182,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         DbContext = DbFactory.CreateDbContext();
         await CarregarDados();
     }

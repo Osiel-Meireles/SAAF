@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -10,8 +11,10 @@ using Sakrus.Components;
 using Sakrus.Endpoints;
 using Sakrus.Data;
 using Sakrus.Infrastructure.Data;
+using Sakrus.Core.Enums;
 using Sakrus.Services;
 using Sakrus.Services.Documentos;
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 
 // ConfiguraÃ§Ã£o global do QuestPDF (feita uma Ãºnica vez, aqui, nÃ£o dentro dos mÃ©todos)
@@ -53,6 +56,50 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             ? CookieSecurePolicy.Always
             : CookieSecurePolicy.SameAsRequest;
         options.Cookie.SameSite = SameSiteMode.Lax; // Lax é compatível com HTTP e redirecionamentos
+        options.Events = new CookieAuthenticationEvents
+        {
+            OnValidatePrincipal = async context =>
+            {
+                try
+                {
+                    var idClaim = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                    if (!int.TryParse(idClaim, out var usuarioId)) return;
+
+                    var dbFactory = context.HttpContext.RequestServices
+                        .GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
+                    await using var db = await dbFactory.CreateDbContextAsync();
+                    var usuario = await db.Usuarios.AsNoTracking()
+                        .FirstOrDefaultAsync(u => u.Id == usuarioId);
+
+                    if (usuario is null || !usuario.Ativo)
+                    {
+                        context.RejectPrincipal();
+                        await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                        return;
+                    }
+
+                    var nivelClaim = context.Principal!.FindFirst("NivelAcesso")?.Value;
+                    var roleClaim = context.Principal.FindFirst(ClaimTypes.Role)?.Value;
+                    var roleBanco = NivelAcessoHelper.ParaRole(usuario.NivelAcesso);
+
+                    if (nivelClaim != usuario.NivelAcesso.ToString() || roleClaim != roleBanco)
+                    {
+                        var claims = context.Principal.Claims
+                            .Where(c => c.Type != ClaimTypes.Role && c.Type != "NivelAcesso")
+                            .ToList();
+                        claims.Add(new Claim("NivelAcesso", usuario.NivelAcesso.ToString()));
+                        claims.Add(new Claim(ClaimTypes.Role, roleBanco));
+
+                        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+                        context.ReplacePrincipal(new ClaimsPrincipal(identity));
+                        context.ShouldRenew = true;
+                    }
+                }
+                catch
+                {
+                }
+            }
+        };
     });
 
 builder.Services.AddAuthorization(options =>
@@ -61,6 +108,9 @@ builder.Services.AddAuthorization(options =>
     options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
         .Build();
+
+    options.AddPolicy("PodeEditar", policy => policy.RequireRole(NivelAcessoHelper.RoleAdmin, NivelAcessoHelper.RoleOperador));
+    options.AddPolicy("Admin", policy => policy.RequireRole(NivelAcessoHelper.RoleAdmin));
 });
 builder.Services.AddHttpContextAccessor();
 
@@ -89,6 +139,7 @@ builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddScoped<PdfGeneratorService>();
 builder.Services.AddScoped<EstoqueService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<PermissaoService>();
 builder.Services.AddScoped<DatabaseSeeder>();
 builder.Services.AddScoped<Sakrus.Services.AgendaService>();
 builder.Services.AddModuloDocumentos();
@@ -190,6 +241,8 @@ using (var scope = app.Services.CreateScope())
             await DataSeeder.SeedLotesAsync(db);
             await DataSeeder.MoverGavetasParaParticularAsync(db);
             await DataSeeder.SeedGavetaPublica0601Async(db);
+            await DataSeeder.SeedTiposJazigoERevestimentoAsync(db);
+            await DataSeeder.SincronizarGavetasExistentesAsync(db);
 
             logger.LogInformation("Banco de dados pronto.");
             break;

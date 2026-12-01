@@ -980,6 +980,9 @@ namespace Sakrus.Infrastructure.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("character varying(250)");
 
+                    b.Property<DateTime?>("DataAquisicao")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IsInfantil")
                         .HasColumnType("boolean");
 
@@ -1016,6 +1019,9 @@ namespace Sakrus.Infrastructure.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<int?>("TipoRevestimentoId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CemiterioId");
@@ -1025,6 +1031,8 @@ namespace Sakrus.Infrastructure.Migrations
                     b.HasIndex("JazigoPaiId");
 
                     b.HasIndex("ModeloJazigoId");
+
+                    b.HasIndex("TipoRevestimentoId");
 
                     b.ToTable("Jazigos");
                 });
@@ -1138,6 +1146,13 @@ namespace Sakrus.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Nome")
                         .IsRequired()
@@ -1571,6 +1586,35 @@ namespace Sakrus.Infrastructure.Migrations
                     b.ToTable("TiposDocumento");
                 });
 
+            modelBuilder.Entity("Sakrus.Core.Entities.TipoRevestimento", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<decimal>("ValorManutencaoAnual")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TiposRevestimento");
+                });
+
             modelBuilder.Entity("Sakrus.Core.Entities.Usuario", b =>
                 {
                     b.Property<int>("Id")
@@ -1899,6 +1943,11 @@ namespace Sakrus.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Sakrus.Core.Entities.TipoRevestimento", "TipoRevestimento")
+                        .WithMany()
+                        .HasForeignKey("TipoRevestimentoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Cemiterio");
 
                     b.Navigation("ClassificacaoEspaco");
@@ -1906,6 +1955,8 @@ namespace Sakrus.Infrastructure.Migrations
                     b.Navigation("JazigoPai");
 
                     b.Navigation("ModeloJazigo");
+
+                    b.Navigation("TipoRevestimento");
                 });
 
             modelBuilder.Entity("Sakrus.Core.Entities.JazigoProprietario", b =>

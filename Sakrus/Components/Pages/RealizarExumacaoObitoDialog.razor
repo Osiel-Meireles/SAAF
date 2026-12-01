@@ -1,5 +1,6 @@
 @using MudBlazor
 @using Sakrus.Core.Entities
+@using Sakrus.Core.Helpers
 @using Sakrus.Infrastructure.Data
 @using Microsoft.EntityFrameworkCore
 @using Sakrus.Services
@@ -153,7 +154,9 @@
         {
             if (falecido.JazigoId.HasValue)
             {
-                currentJazigo = await DbContext.Jazigos.FindAsync(falecido.JazigoId.Value);
+                currentJazigo = await DbContext.Jazigos
+                    .Include(j => j.Gavetas)
+                    .FirstOrDefaultAsync(j => j.Id == falecido.JazigoId.Value);
             }
             currentGaveta = await DbContext.GavetasPublicas.FirstOrDefaultAsync(g => g.FalecidoId == FalecidoId && g.Ocupada);
         }
@@ -249,15 +252,19 @@
                 // Desvincula o falecido do jazigo antigo
                 falecido.JazigoId = null;
 
-                // Apenas libera o Jazigo antigo se não houver mais nenhum falecido ocupando ele
-                var outroFalecido = await DbContext.Falecidos
-                    .AnyAsync(f => f.JazigoId == currentJazigo.Id && f.Id != FalecidoId);
+                // Libera a gaveta que guardava o falecido exumado
+                var gavetaFalecido = currentJazigo.Gavetas
+                    .FirstOrDefault(g => g.FalecidoId == FalecidoId);
 
-                if (!outroFalecido)
+                if (gavetaFalecido != null)
                 {
-                    currentJazigo.Ocupado = false;
-                    DbContext.Jazigos.Update(currentJazigo);
+                    gavetaFalecido.FalecidoId = null;
+                    gavetaFalecido.DataSepultamento = null;
+                    DbContext.Gavetas.Update(gavetaFalecido);
                 }
+
+                currentJazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(currentJazigo, DateTime.UtcNow);
+                DbContext.Jazigos.Update(currentJazigo);
             }
             else if (currentGaveta != null)
             {
@@ -282,11 +289,26 @@
             else if (destinoJazigoId.HasValue)
             {
                 falecido.JazigoId = destinoJazigoId;
-                
-                var destJazigo = await DbContext.Jazigos.FindAsync(destinoJazigoId.Value);
+
+                var destJazigo = await DbContext.Jazigos
+                    .Include(j => j.Gavetas)
+                    .FirstOrDefaultAsync(j => j.Id == destinoJazigoId.Value);
+
                 if (destJazigo != null)
                 {
-                    destJazigo.Ocupado = true;
+                    var gavetaDestino = destJazigo.Gavetas
+                        .Where(g => RegrasGaveta.EstaDisponivel(g, DateTime.UtcNow))
+                        .OrdenarPor(g => g.Numero)
+                        .FirstOrDefault();
+
+                    if (gavetaDestino != null)
+                    {
+                        gavetaDestino.FalecidoId = falecido.Id;
+                        gavetaDestino.DataSepultamento = falecido.DataSepultamento;
+                        DbContext.Gavetas.Update(gavetaDestino);
+                    }
+
+                    destJazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(destJazigo, DateTime.UtcNow);
                     DbContext.Jazigos.Update(destJazigo);
                 }
             }

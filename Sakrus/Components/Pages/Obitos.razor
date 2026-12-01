@@ -16,7 +16,10 @@
 
 <div class="d-flex justify-space-between align-center mb-4">
     <MudText Typo="Typo.h4">Gerenciar Atendimentos (Óbitos)</MudText>
-    <MudButton Href="/novo-atendimento" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Novo Registro</MudButton>
+    @if (Permissao.PodeEditar)
+    {
+        <MudButton Href="/novo-atendimento" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Novo Registro</MudButton>
+    }
 </div>
 
 <MudTable Items="@listaAtendimentos" Hover="true" Striped="true" Elevation="2" T="Atendimento" Loading="@isLoading" Filter="new Func<Atendimento,bool>(FilterFunc)">
@@ -74,11 +77,14 @@
         </MudTd>
         <MudTd DataLabel="Ações">
             <MudIconButton Icon="@Icons.Material.Filled.Assignment" Color="Color.Secondary" Size="Size.Small" OnClick="@(() => AbrirFichaFalecido(context))" Title="Ficha do Falecido" />
-            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" OnClick="@(() => EditarAtendimento(context))" Title="Editar" />
-            
-            @* Botão que abre o nosso novo Modal *@
-            <MudIconButton Icon="@Icons.Material.Filled.Receipt" Color="Color.Info" Size="Size.Small" OnClick="@(() => AbrirModalFaturamento(context.Id))" Title="Faturamento/OS" />
-            
+            @if (Permissao.PodeEditar)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" OnClick="@(() => EditarAtendimento(context))" Title="Editar" />
+
+                @* Botão que abre o nosso novo Modal *@
+                <MudIconButton Icon="@Icons.Material.Filled.Receipt" Color="Color.Info" Size="Size.Small" OnClick="@(() => AbrirModalFaturamento(context.Id))" Title="Faturamento/OS" />
+            }
+
             <MudIconButton Icon="@Icons.Material.Filled.PictureAsPdf" Color="Color.Primary" Size="Size.Small" OnClick="@(() => BaixarGuiaSepultamento(context))" Title="Guia de Sepultamento" Disabled="@(context.Falecido.Status == StatusFalecido.NaoSepultado)" />
 
             <MudIconButton Icon="@Icons.Material.Filled.Description" Color="Color.Primary" Size="Size.Small" OnClick="@(() => AbrirEmissaoDocumentos(context))" Title="Emitir Documentos" />
@@ -95,13 +101,16 @@
                                Title="Ver Documentos Anexos" />
             </MudBadge>
 
-            @if (context.Falecido.Status == StatusFalecido.Sepultado)
+            @if (Permissao.PodeEditar)
             {
-                <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Color="Color.Warning" Size="Size.Small" OnClick="@(() => AbrirRealizarExumacao(context))" Title="Realizar Exumação" />
-            }
-            else if (context.Falecido.Status == StatusFalecido.NaoSepultado)
-            {
-                <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Color="Color.Success" Size="Size.Small" OnClick="@(() => AbrirRealizarSepultamento(context))" Title="Realizar Sepultamento" />
+                @if (context.Falecido.Status == StatusFalecido.Sepultado)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Color="Color.Warning" Size="Size.Small" OnClick="@(() => AbrirRealizarExumacao(context))" Title="Realizar Exumação" />
+                }
+                else if (context.Falecido.Status == StatusFalecido.NaoSepultado)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Color="Color.Success" Size="Size.Small" OnClick="@(() => AbrirRealizarSepultamento(context))" Title="Realizar Sepultamento" />
+                }
             }
             @* Status.Exumado: nenhum botão de ação adicional — ciclo encerrado *@
         </MudTd>
@@ -151,6 +160,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         DbContext = DbFactory.CreateDbContext();
         await CarregarDadosAsync();
     }

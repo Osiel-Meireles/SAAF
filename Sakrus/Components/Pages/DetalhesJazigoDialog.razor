@@ -146,11 +146,17 @@
                                 <MudTd DataLabel="Saldo">@context.Saldo.ToString("C2")</MudTd>
                                 <MudTd DataLabel="Comprovante">@(context.Documento ?? "—")</MudTd>
                                 <MudTd>
-                                    @if (context.EmAberto)
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
+                                               StartIcon="@Icons.Material.Filled.Payments"
+                                               OnClick="() => AbrirPagamento(context)">@(context.EmAberto ? "Pagar" : "Registrar")</MudButton>
+                                    @if (context.LancamentoId.HasValue)
                                     {
-                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
-                                                   StartIcon="@Icons.Material.Filled.Payments"
-                                                   OnClick="() => AbrirPagamento(context)">Pagar</MudButton>
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                                   StartIcon="@Icons.Material.Filled.Edit"
+                                                   OnClick="() => AbrirPagamento(context)">Editar</MudButton>
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                                   StartIcon="@Icons.Material.Filled.Delete"
+                                                   OnClick="() => ExcluirLancamento(context)">Excluir</MudButton>
                                     }
                                 </MudTd>
                             </RowTemplate>
@@ -218,6 +224,8 @@
         DbContext = DbFactory.CreateDbContext();
         jazigo = await DbContext.Jazigos
             .Include(j => j.ModeloJazigo)
+            .Include(j => j.Gavetas)
+            .Include(j => j.TipoRevestimento)
             .FirstOrDefaultAsync(j => j.Id == JazigoId);
 
         if (jazigo != null)
@@ -265,23 +273,9 @@
             podeDesmembrar = jazigo.JazigoPaiId == null && !jazigo.Ocupado;
 
             linhasFinanceiras = (await Sakrus.Services.Documentos.FinanceiroJazigoComum
-                .MontarLancamentosAsync(DbContext, jazigo, ResolverDataBaseFinanceira(), DateTime.UtcNow))
+                .MontarLancamentosAsync(DbContext, jazigo, DateTime.UtcNow))
                 .ToList();
         }
-    }
-
-    private DateTime ResolverDataBaseFinanceira()
-    {
-        if (titularAtivo != null && titularAtivo.DataAquisicao != default)
-            return titularAtivo.DataAquisicao;
-
-        var sepultamento = falecidos
-            .Where(f => f.DataSepultamento.HasValue)
-            .Select(f => f.DataSepultamento!.Value)
-            .DefaultIfEmpty()
-            .Min();
-
-        return sepultamento != default ? sepultamento : DateTime.UtcNow.Date;
     }
 
     private void Cancelar() => MudDialog.Cancel();
@@ -311,7 +305,8 @@
             ["JazigoId"] = jazigo.Id,
             ["Exercicio"] = linha.Exercicio,
             ["Tipo"] = linha.Tipo,
-            ["ValorSugerido"] = linha.Saldo > 0m ? linha.Saldo : linha.ValorDevido
+            ["ValorSugerido"] = linha.Saldo > 0m ? linha.Saldo : linha.ValorDevido,
+            ["LancamentoId"] = linha.LancamentoId
         };
         var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.ExtraSmall, FullWidth = true };
         var dialog = await DialogService.ShowAsync<RegistrarPagamentoDialog>("Registrar Pagamento", parameters, options);
@@ -321,6 +316,36 @@
         {
             await OnInitializedAsync();
             StateHasChanged();
+        }
+    }
+
+    private async Task ExcluirLancamento(Sakrus.Services.Documentos.LinhaFinanceira linha)
+    {
+        if (jazigo == null || !linha.LancamentoId.HasValue) return;
+
+        bool? confirm = await DialogService.ShowMessageBoxAsync(
+            "Excluir lançamento",
+            $"Tem certeza que deseja excluir o lançamento de {TipoLabel(linha.Tipo)} do exercício {linha.Exercicio}?",
+            yesText: "Excluir", cancelText: "Cancelar");
+
+        if (confirm != true) return;
+
+        try
+        {
+            var lancamentos = await DbContext.LancamentosFinanceiros
+                .Where(l => l.JazigoId == jazigo.Id && l.Exercicio == linha.Exercicio && l.Tipo == linha.Tipo)
+                .ToListAsync();
+
+            DbContext.LancamentosFinanceiros.RemoveRange(lancamentos);
+            await DbContext.SaveChangesAsync();
+
+            Snackbar.Add($"Lançamento de {TipoLabel(linha.Tipo)} ({linha.Exercicio}) excluído com sucesso.", Severity.Success);
+            await OnInitializedAsync();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erro ao excluir o lançamento: {ex.Message}", Severity.Error);
         }
     }
 
@@ -493,6 +518,8 @@
         TipoTituloJazigo.Heranca   => "Herança",
         _ => t.ToString()
     };
+
+    private static string TipoLabel(TipoLancamento tipo) => tipo == TipoLancamento.Concessao ? "Concessão" : "Manutenção";
 
     private static string VinculoIcon(TipoVinculoJazigo v) => v switch
     {

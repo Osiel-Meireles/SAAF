@@ -26,9 +26,12 @@
         <MudTextField @bind-Value="searchString" Placeholder="Buscar por nome ou CPF..."
                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                       IconSize="Size.Medium" Class="mt-0 mr-4" />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.PersonAdd"
-                   OnClick="OpenAddForm">Novo Responsável</MudButton>
+        @if (Permissao.PodeEditar)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.PersonAdd"
+                       OnClick="OpenAddForm">Novo Responsável</MudButton>
+        }
     </ToolBarContent>
     <HeaderContent>
         <MudTh>Nome</MudTh>
@@ -75,16 +78,19 @@
             <MudIconButton Icon="@Icons.Material.Filled.Description" Color="Color.Primary"
                            Size="Size.Small" Title="Emitir Documentos"
                            OnClick="@(() => AbrirEmissaoDocumentos(context))" />
-            <MudIconButton Icon="@Icons.Material.Filled.HomeWork" Color="Color.Info"
-                           Size="Size.Small" Title="Vincular a Jazigo"
-                           OnClick="@(() => OpenVincularJazigo(context))" />
             <MudIconButton Icon="@Icons.Material.Filled.PersonSearch" Color="Color.Secondary"
                            Size="Size.Small" Title="Gerenciar Falecidos Vinculados"
                            OnClick="@(() => OpenGerenciarFalecidos(context))" />
-            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
-                           Size="Size.Small" OnClick="@(() => OpenEditForm(context))" />
-            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
-                           Size="Size.Small" OnClick="@(() => Delete(context))" />
+            @if (Permissao.PodeEditar)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.HomeWork" Color="Color.Info"
+                               Size="Size.Small" Title="Vincular a Jazigo"
+                               OnClick="@(() => OpenVincularJazigo(context))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
+                               Size="Size.Small" OnClick="@(() => OpenEditForm(context))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
+                               Size="Size.Small" OnClick="@(() => Delete(context))" />
+            }
         </MudTd>
     </RowTemplate>
     <PagerContent>
@@ -156,16 +162,19 @@
                                 Immediate="true" />
             </MudItem>
             <MudItem xs="12" sm="3" Class="d-flex align-end pb-2">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
-                           StartIcon="@Icons.Material.Filled.Link"
-                           Disabled="@(falecidoParaVincular == null || isVinculandoFalecido)"
-                           OnClick="VincularFalecidoAoResponsavel">
-                    @if (isVinculandoFalecido)
-                    {
-                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-1" />
-                    }
-                    Vincular
-                </MudButton>
+                @if (Permissao.PodeEditar)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                               StartIcon="@Icons.Material.Filled.Link"
+                               Disabled="@(falecidoParaVincular == null || isVinculandoFalecido)"
+                               OnClick="VincularFalecidoAoResponsavel">
+                        @if (isVinculandoFalecido)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-1" />
+                        }
+                        Vincular
+                    </MudButton>
+                }
             </MudItem>
         </MudGrid>
     </MudPaper>
@@ -356,6 +365,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         DbContext = DbFactory.CreateDbContext();
         await LoadData();
     }

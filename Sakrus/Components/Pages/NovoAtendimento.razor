@@ -19,6 +19,12 @@
 
 <MudText Typo="Typo.h4" Class="mb-4">Registro de Novo Atendimento</MudText>
 
+@if (!Permissao.PodeEditar)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4">Você não tem permissão para cadastrar atendimentos.</MudAlert>
+}
+else
+{
 <MudPaper Class="pa-4" Elevation="2">
     <MudForm @ref="form" @bind-IsValid="@sucesso">
         <MudGrid>
@@ -302,6 +308,7 @@
         </MudGrid>
     </MudForm>
 </MudPaper>
+}
 
 @code {
     private ApplicationDbContext DbContext = default!;
@@ -426,6 +433,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         DbContext = DbFactory.CreateDbContext();
         funerarias = await DbContext.Funerarias.ToListAsync();
     }

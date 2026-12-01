@@ -12,21 +12,29 @@ namespace Sakrus.Services;
 
 public class AuthService : IAuthService
 {
+    private const string MensagemSemPermissao = "Apenas administradores podem gerenciar usuários.";
+    private const string MensagemAutoRemocao = "Você não pode remover o próprio acesso de administrador.";
+    private const string MensagemUltimoAdmin = "É necessário manter pelo menos um administrador ativo.";
+    private const string MensagemSenhaFraca = "A senha deve ter no mínimo 10 caracteres, com 1 letra maiúscula, 1 número e 1 caractere especial.";
+
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly ILogger<AuthService> _logger;
     private readonly IAuditService _auditService;
+    private readonly Sakrus.Core.ICurrentUserService _currentUserService;
 
     public AuthService(
         IDbContextFactory<ApplicationDbContext> dbFactory,
         IHttpContextAccessor httpContextAccessor,
         ILogger<AuthService> logger,
-        IAuditService auditService)
+        IAuditService auditService,
+        Sakrus.Core.ICurrentUserService currentUserService)
     {
         _dbFactory = dbFactory;
         _httpContextAccessor = httpContextAccessor;
         _logger = logger;
         _auditService = auditService;
+        _currentUserService = currentUserService;
     }
 
     public async Task<bool> LoginAsync(string email, string senha, bool lembrarMe)
@@ -63,7 +71,7 @@ public class AuthService : IAuthService
             if (usuario.TentativasLoginFalhas >= 5)
             {
                 usuario.BloqueadoAte = DateTime.UtcNow.AddMinutes(15);
-                _logger.LogWarning("Conta bloqueada por 15 minutos (brute-force): {Email}", email);
+                _logger.LogWarning("Conta bloqueada por 15 minutos (brute-force): {Email}", MascararEmail(email));
                 // MED-01: Registrar lockout no AuditLog
                 await _auditService.LogAcaoAsync(usuario.Id, MascararEmail(email), "LOCKOUT", "Usuario", usuario.Id.ToString());
             }
@@ -138,14 +146,13 @@ public class AuthService : IAuthService
     public async Task<(bool Sucesso, string Erro)> RegistrarUsuarioAsync(Usuario usuario, string senhaPlana)
     {
         using var _context = await _dbFactory.CreateDbContextAsync();
+        await GarantirAdminAsync(_context);
+
         if (await _context.Usuarios.AnyAsync(u => u.Email.ToLower() == usuario.Email.ToLower()))
             return (false, "Já existe um usuário cadastrado com este e-mail.");
 
-        if (string.IsNullOrWhiteSpace(senhaPlana) || senhaPlana.Length < 8)
-            return (false, "A senha deve ter no mínimo 8 caracteres.");
-
         if (!ValidarComplexidadeSenha(senhaPlana))
-            return (false, "A senha deve conter ao menos uma letra maiúscula e um número.");
+            return (false, MensagemSenhaFraca);
 
         usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaPlana);
         usuario.Ativo = true;
@@ -167,11 +174,8 @@ public class AuthService : IAuthService
         if (!BCrypt.Net.BCrypt.Verify(senhaAtual, usuario.SenhaHash))
             return (false, "Senha atual incorreta.");
 
-        if (novaSenha.Length < 8)
-            return (false, "A nova senha deve ter no mínimo 8 caracteres.");
-
         if (!ValidarComplexidadeSenha(novaSenha))
-            return (false, "A nova senha deve conter ao menos uma letra maiúscula e um número.");
+            return (false, MensagemSenhaFraca);
 
         usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(novaSenha);
         await _context.SaveChangesAsync();
@@ -204,9 +208,17 @@ public class AuthService : IAuthService
     public async Task<(bool Sucesso, string Erro)> AtualizarUsuarioAsync(int usuarioId, string nome, string email, int nivelAcesso, bool ativo)
     {
         using var _context = await _dbFactory.CreateDbContextAsync();
+        await GarantirAdminAsync(_context);
+
         var usuario = await _context.Usuarios.FindAsync(usuarioId);
         if (usuario is null)
             return (false, "Usuário não encontrado.");
+
+        if (usuarioId == _currentUserService.UserId && (nivelAcesso < 8 || !ativo))
+            throw new InvalidOperationException(MensagemAutoRemocao);
+
+        if (usuario.NivelAcesso >= 8 && usuario.Ativo && (nivelAcesso < 8 || !ativo))
+            await GarantirOutroAdminAtivoAsync(_context, usuarioId);
 
         // Verifica se o email já está em uso por outro usuário
         var emailEmUso = await _context.Usuarios.AnyAsync(u => u.Email.ToLower() == email.ToLower() && u.Id != usuarioId);
@@ -226,6 +238,8 @@ public class AuthService : IAuthService
     public async Task<(bool Sucesso, string Erro, string SenhaGerada)> RedefinirSenhaAsync(int usuarioId)
     {
         using var _context = await _dbFactory.CreateDbContextAsync();
+        await GarantirAdminAsync(_context);
+
         var usuario = await _context.Usuarios.FindAsync(usuarioId);
         if (usuario is null)
             return (false, "Usuário não encontrado.", string.Empty);
@@ -237,6 +251,51 @@ public class AuthService : IAuthService
 
         _logger.LogInformation("Senha redefinida pelo admin para usuário ID: {Id}", usuarioId);
         return (true, string.Empty, novaSenha);
+    }
+
+    public async Task<(bool Sucesso, string Erro)> ExcluirUsuarioAsync(int usuarioId)
+    {
+        using var _context = await _dbFactory.CreateDbContextAsync();
+        await GarantirAdminAsync(_context);
+
+        var usuario = await _context.Usuarios.FindAsync(usuarioId);
+        if (usuario is null)
+            return (false, "Usuário não encontrado.");
+
+        if (usuarioId == _currentUserService.UserId)
+            throw new InvalidOperationException(MensagemAutoRemocao);
+
+        if (usuario.NivelAcesso >= 8 && usuario.Ativo)
+            await GarantirOutroAdminAtivoAsync(_context, usuarioId);
+
+        _context.Usuarios.Remove(usuario);
+        await _context.SaveChangesAsync();
+
+        _logger.LogInformation("Usuário excluído: ID {Id}", usuarioId);
+        return (true, string.Empty);
+    }
+
+    private async Task GarantirAdminAsync(ApplicationDbContext context)
+    {
+        var nivel = _currentUserService.NivelAcesso;
+        if (nivel.HasValue)
+        {
+            if (nivel.Value < 8)
+                throw new InvalidOperationException(MensagemSemPermissao);
+            return;
+        }
+
+        if (await context.Usuarios.AnyAsync())
+            throw new InvalidOperationException(MensagemSemPermissao);
+    }
+
+    private static async Task GarantirOutroAdminAtivoAsync(ApplicationDbContext context, int usuarioId)
+    {
+        var existeOutroAdmin = await context.Usuarios
+            .AnyAsync(u => u.Id != usuarioId && u.NivelAcesso >= 8 && u.Ativo);
+
+        if (!existeOutroAdmin)
+            throw new InvalidOperationException(MensagemUltimoAdmin);
     }
 
     /// <summary>
@@ -269,6 +328,7 @@ public class AuthService : IAuthService
     /// </summary>
     private static bool ValidarComplexidadeSenha(string senha)
     {
+        if (string.IsNullOrWhiteSpace(senha)) return false;
         if (senha.Length < 10) return false;
         bool temMaiuscula = senha.Any(char.IsUpper);
         bool temMinuscula = senha.Any(char.IsLower);

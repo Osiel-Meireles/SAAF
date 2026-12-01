@@ -301,10 +301,13 @@
 
                 // Verificar colisão de nomes antes de dividir
                 var existeColisao = await DbContext.GavetasPublicas
-                    .AnyAsync(g => g.NumeroGaveta == numA || g.NumeroGaveta == numB);
+                    .AnyAsync(g => g.Id != gaveta.Id
+                        && g.Quadra == gaveta.Quadra
+                        && g.Setor == gaveta.Setor
+                        && (g.NumeroGaveta == numA || g.NumeroGaveta == numB));
                 if (existeColisao)
                 {
-                    Snackbar.Add($"Já existem gavetas com o número {numA} ou {numB}. Divisão não permitida.", Severity.Error);
+                    Snackbar.Add($"Já existem gavetas com o número {numA} ou {numB} na quadra {gaveta.Quadra}, setor {gaveta.Setor}. Divisão não permitida.", Severity.Error);
                     isLoading = false;
                     StateHasChanged();
                     return;
@@ -321,7 +324,11 @@
                     Ocupada = false,
                     Setor = gaveta.Setor,
                     Quadra = gaveta.Quadra,
-                    Lote = gaveta.Lote
+                    Ala = gaveta.Ala,
+                    Lote = gaveta.Lote,
+                    IsInfantil = gaveta.IsInfantil,
+                    CemiterioId = gaveta.CemiterioId,
+                    ClassificacaoEspacoId = gaveta.ClassificacaoEspacoId
                 };
                 DbContext.GavetasPublicas.Add(gavetaB);
 
