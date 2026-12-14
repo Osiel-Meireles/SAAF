@@ -1,3 +1,4 @@
+using Sakrus.Core.Enums;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -286,5 +287,36 @@ public class AutorizacaoTests
             var identity = new ClaimsIdentity(claims, "Teste");
             return Task.FromResult(new AuthenticationState(new ClaimsPrincipal(identity)));
         }
+    }
+
+    [Fact]
+    public async Task RedefinirSenha_ExigeTrocaNoProximoAcesso_EAlterarSenhaLimpaAExigencia()
+    {
+        const string nome = nameof(RedefinirSenha_ExigeTrocaNoProximoAcesso_EAlterarSenhaLimpaAExigencia);
+        var admin = await CriarUsuarioAsync(nome, "admin@sakrus.com", 10);
+        var usuario = await CriarUsuarioAsync(nome, "operador@sakrus.com", 5);
+
+        var (ok, _, senhaProvisoria) = await CriarServico(nome, 10, admin.Id).RedefinirSenhaAsync(usuario.Id);
+        Assert.True(ok);
+        using (var db = CriarContexto(nome))
+            Assert.True((await db.Usuarios.FindAsync(usuario.Id))!.DeveTrocarSenha);
+
+        var (alterou, erro) = await CriarServico(nome, 5, usuario.Id)
+            .AlterarSenhaAsync(usuario.Id, senhaProvisoria, "NovaSenha@2026");
+        Assert.True(alterou, erro);
+        using (var db = CriarContexto(nome))
+            Assert.False((await db.Usuarios.FindAsync(usuario.Id))!.DeveTrocarSenha);
+    }
+
+    [Theory]
+    [InlineData(1, "19", true)]
+    [InlineData(1, "18", false)]
+    [InlineData(1, "1", false)]
+    [InlineData(5, "18", true)]
+    [InlineData(10, "1", true)]
+    [InlineData(null, "1", true)]
+    public void Visualizador_EmiteSomenteFolhaFinanceira(int? nivel, string codigo, bool esperado)
+    {
+        Assert.Equal(esperado, NivelAcessoHelper.PodeEmitirDocumento(nivel, codigo));
     }
 }

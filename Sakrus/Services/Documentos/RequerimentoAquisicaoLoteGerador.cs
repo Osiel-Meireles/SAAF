@@ -84,7 +84,7 @@ public class RequerimentoAquisicaoLoteGerador : GeradorBase
                 ("Órgão emissor", requerente.OrgaoEmissor),
                 ("Estado civil", requerente.EstadoCivil),
                 ("Profissão", requerente.Profissao),
-                ("Endereço", requerente.Endereco),
+                ("Endereço", requerente.EnderecoCompleto),
                 ("Telefone", requerente.Telefone));
 
             col.Secao("Localização do lote pretendido");

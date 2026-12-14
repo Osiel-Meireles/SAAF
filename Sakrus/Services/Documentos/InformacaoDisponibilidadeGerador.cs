@@ -63,7 +63,7 @@ public class InformacaoDisponibilidadeGerador : GeradorBase
                 ("CPF", requerente.Cpf),
                 ("RG", requerente.Rg),
                 ("Órgão emissor", requerente.OrgaoEmissor),
-                ("Endereço", requerente.Endereco),
+                ("Endereço", requerente.EnderecoCompleto),
                 ("Telefone", requerente.Telefone));
 
             col.Secao("Dados do falecido");

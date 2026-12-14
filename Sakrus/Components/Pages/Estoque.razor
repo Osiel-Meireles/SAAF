@@ -1,5 +1,5 @@
 @page "/estoque"
-@attribute [Authorize]
+@attribute [Authorize(Policy = "PodeEditar")]
 @using Sakrus.Core.Entities
 @using Sakrus.Infrastructure.Data
 @using Microsoft.EntityFrameworkCore
@@ -53,7 +53,10 @@
             @if (Permissao.PodeEditar)
             {
                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditForm(context))" Title="Editar produto" />
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeletarProduto(context))" Title="Excluir produto" />
+                @if (Permissao.EhAdmin)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeletarProduto(context))" Title="Excluir produto" />
+                }
             }
         </MudTd>
     </RowTemplate>

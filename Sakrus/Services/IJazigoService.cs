@@ -9,7 +9,8 @@ public interface IJazigoService
     Task<Jazigo> AdicionarJazigoInfantilAsync(string codigoIdentificador, int modeloId);
     Task<List<Jazigo>> DesmembrarJazigoAsync(int jazigoPaiId, int quantidadePartes);
     Task DesfazerDesmembramentoJazigoAsync(int jazigoPaiId);
-    Task ExumarJazigoAsync(int falecidoId, int jazigoId, ExecutorExumacao executor, string observacoes = "");
+    Task ExumarJazigoAsync(int falecidoId, int jazigoId, ExecutorExumacao executor, string observacoes = "",
+        TipoRestosMortais? tipoRestosMortais = null, int? ossuarioDestinoId = null);
     Task TentarDesfazerDivisaoAutomaticaAsync(int jazigoId);
     Task GarantirOssuarioGeralExisteAsync();
 }

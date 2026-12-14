@@ -84,7 +84,7 @@ public class FolhaRostoGerador : GeradorBase
                     gaveta.Numero,
                     string.IsNullOrWhiteSpace(nomeFalecido) ? "Livre" : nomeFalecido,
                     dataSepultamento,
-                    dataSepultamento.HasValue ? RegrasDocumentos.DataLiberacaoExumacao(dataSepultamento.Value) : null));
+                    dataSepultamento.HasValue ? RegrasDocumentos.DataLiberacaoExumacao(dataSepultamento.Value, gaveta.Falecido?.Idade) : null));
             }
         }
         else
@@ -102,7 +102,7 @@ public class FolhaRostoGerador : GeradorBase
                         "s/n",
                         falecido.Nome,
                         falecido.DataSepultamento,
-                        falecido.DataSepultamento.HasValue ? RegrasDocumentos.DataLiberacaoExumacao(falecido.DataSepultamento.Value) : null));
+                        falecido.DataSepultamento.HasValue ? RegrasDocumentos.DataLiberacaoExumacao(falecido.DataSepultamento.Value, falecido.Idade) : null));
                 }
             }
         }

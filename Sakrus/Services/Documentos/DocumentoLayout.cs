@@ -11,7 +11,19 @@ public static class DocumentoLayout
 {
     private static readonly byte[]? Brasao = CarregarAsset("brasao.png");
 
+    /// <summary>
+    /// Logo colorido da CAAFE, exibido à direita do cabeçalho em todos os documentos.
+    /// Opcional: enquanto o arquivo Assets/logo-caafe.png não existir, o espaço fica em branco.
+    /// </summary>
+    public static readonly byte[]? LogoCaafe = CarregarAsset("logo-caafe.png");
+
     public static readonly byte[]? AssinaturaSAAF = CarregarAsset("assinatura-saaf.png");
+
+    public const string LinhaEstado = "ESTADO DA BAHIA";
+    public const string LinhaSecretaria = "SECRETARIA MUNICIPAL DA FAZENDA";
+
+    private const float AlturaLogos = 50;
+    private const float LarguraLogos = 64;
 
     static DocumentoLayout()
     {
@@ -33,28 +45,37 @@ public static class DocumentoLayout
             container.Page(page =>
             {
                 page.Size(PageSizes.A4);
-                page.Margin(2, Unit.Centimetre);
+                // Margens reduzidas (sobretudo a superior) para que os documentos caibam em uma página.
+                page.MarginTop(0.8f, Unit.Centimetre);
+                page.MarginBottom(0.8f, Unit.Centimetre);
+                page.MarginHorizontal(1.5f, Unit.Centimetre);
                 page.PageColor(Colors.White);
-                page.DefaultTextStyle(x => x.FontSize(10));
+                page.DefaultTextStyle(x => x.FontSize(9.5f));
 
                 page.Header().Column(col =>
                 {
                     col.Item().Row(row =>
                     {
-                        row.ConstantItem(60).Height(70).AlignMiddle().AlignLeft().Element(c =>
+                        row.ConstantItem(LarguraLogos).Height(AlturaLogos).AlignMiddle().AlignLeft().Element(c =>
                         {
                             if (Brasao != null) c.Image(Brasao).FitArea();
                         });
                         row.RelativeItem().AlignMiddle().Column(c =>
                         {
-                            c.Item().AlignCenter().Text(ctx.Instituicao.CabecalhoLinha1).Bold().FontSize(11);
+                            c.Item().AlignCenter().Text(LinhaEstado).Bold().FontSize(8);
+                            c.Item().AlignCenter().Text(ctx.Instituicao.CabecalhoLinha1).Bold().FontSize(10);
+                            c.Item().AlignCenter().Text(LinhaSecretaria).Bold().FontSize(8);
                             c.Item().AlignCenter().Text(ctx.Instituicao.CabecalhoLinha2).Bold().FontSize(9);
                         });
+                        row.ConstantItem(LarguraLogos).Height(AlturaLogos).AlignMiddle().AlignRight().Element(c =>
+                        {
+                            if (LogoCaafe != null) c.Image(LogoCaafe).FitArea();
+                        });
                     });
-                    col.Item().PaddingTop(6).AlignCenter().Text(tituloNumero).Bold().FontSize(13);
+                    col.Item().PaddingTop(4).AlignCenter().Text(tituloNumero).Bold().FontSize(12);
                 });
 
-                page.Content().PaddingTop(8).Column(conteudo);
+                page.Content().PaddingTop(4).Column(conteudo);
 
                 page.Footer().AlignCenter().Text(t =>
                 {
@@ -108,7 +129,7 @@ public static class DocumentoBlocos
 
     public static void TituloBloco(this ColumnDescriptor col, string titulo)
     {
-        col.Item().PaddingTop(6).Border(0.5f).Background(Colors.Grey.Lighten3).Padding(2).Text(titulo).Bold();
+        col.Item().PaddingTop(4).Border(0.5f).Background(Colors.Grey.Lighten3).Padding(2).Text(titulo).Bold();
     }
 
     public static void BlocoTipoAtendimento(this ColumnDescriptor col, TipoAtendimentoFunerario? tipo, string? funeraria)
@@ -166,66 +187,91 @@ public static class DocumentoBlocos
     public static void FechoModelo(this ColumnDescriptor col, ContextoEmissao ctx, string rotuloEsq, string rotuloDir)
     {
         var data = ctx.DataEmissao.ToString("dd 'de' MMMM 'de' yyyy", new CultureInfo("pt-BR"));
-        col.Item().PaddingTop(14).Text($"Luís Eduardo Magalhães, {data}");
+        col.Item().PaddingTop(8).Text($"Luís Eduardo Magalhães, {data}");
         col.BlocoAssinaturas(rotuloEsq, rotuloDir);
     }
 
     /// <summary>
-    /// Fecho com assinaturas do Responsável/Funerária e, logo abaixo, do Presidente do Conselho
-    /// e da Coordenação da CAAFE (com imagem de assinatura), dispostos lado a lado para caber
-    /// em uma única página.
+    /// Fecho com data, assinaturas do Responsável/Funerária e, abaixo, o quadro da diretoria
+    /// (assinatura do Presidente do Conselho e espaço para carimbo e assinatura da Coordenação).
     /// </summary>
     public static void FechoComDiretoria(this ColumnDescriptor col, ContextoEmissao ctx, string rotuloEsq, string rotuloDir)
     {
         var data = ctx.DataEmissao.ToString("dd 'de' MMMM 'de' yyyy", new CultureInfo("pt-BR"));
         col.Item().PaddingTop(6).Text($"Luís Eduardo Magalhães, {data}");
-
-        col.Item().PaddingTop(6).Table(table =>
-        {
-            table.ColumnsDefinition(c => { c.RelativeColumn(); c.RelativeColumn(); });
-            table.Cell().Padding(3).Column(c =>
-            {
-                c.Item().Height(42);
-                c.Item().LineHorizontal(0.5f);
-                c.Item().AlignCenter().Text(rotuloEsq).FontSize(8);
-            });
-            table.Cell().Padding(3).Column(c =>
-            {
-                c.Item().Height(42);
-                c.Item().LineHorizontal(0.5f);
-                c.Item().AlignCenter().Text(rotuloDir).FontSize(8);
-            });
-        });
-
+        col.BlocoAssinaturas(rotuloEsq, rotuloDir);
         col.AssinaturasDiretoria(ctx);
     }
 
     /// <summary>
-    /// Presidente do Conselho e Coordenação da CAAFE lado a lado, com a imagem de assinatura.
+    /// Quadro da diretoria (modelo do Anexo 02): duas células com borda, lado a lado.
+    /// À esquerda, a assinatura do Presidente do Conselho (a imagem já traz nome e cargo);
+    /// à direita, espaço em branco para carimbo e assinatura da Coordenação, feitos à mão após conferência.
     /// </summary>
     public static void AssinaturasDiretoria(this ColumnDescriptor col, ContextoEmissao ctx)
     {
-        const string cargoPresidente = "Presidente do Conselho Municipal Deliberativo dos Serviços Funerários";
-        var cargoCoordenador = string.IsNullOrWhiteSpace(ctx.Instituicao.CargoCoordenador)
+        col.Item().ShowEntire().PaddingTop(8).Table(table =>
+        {
+            table.ColumnsDefinition(c => { c.RelativeColumn(); c.RelativeColumn(); });
+
+            table.Cell().Border(0.5f).Height(AlturaQuadroDiretoria).Padding(3).AlignCenter().AlignMiddle().Element(c =>
+            {
+                if (DocumentoLayout.AssinaturaSAAF != null)
+                    c.Image(DocumentoLayout.AssinaturaSAAF).FitArea();
+                else
+                    c.AlignBottom().Text(CargoPresidente).FontSize(7);
+            });
+
+            table.Cell().Border(0.5f).Height(AlturaQuadroDiretoria).Element(c => CelulaCarimboCoordenacao(c, ctx));
+        });
+    }
+
+    /// <summary>
+    /// Espaço para carimbo e assinatura da Coordenação da CAAFE (célula com borda, à direita),
+    /// no mesmo padrão do quadro da diretoria.
+    /// </summary>
+    public static void AssinaturaCoordenacao(this ColumnDescriptor col, ContextoEmissao ctx)
+    {
+        col.Item().ShowEntire().PaddingTop(8).Row(row =>
+        {
+            row.RelativeItem();
+            row.RelativeItem().Border(0.5f).Height(AlturaQuadroDiretoria).Element(c => CelulaCarimboCoordenacao(c, ctx));
+        });
+    }
+
+    /// <summary>
+    /// Assinatura isolada do Presidente do Conselho (célula com borda, à esquerda), para documentos
+    /// em que ele assina em momento diferente da Coordenação (ex.: despacho de recebimento).
+    /// </summary>
+    public static void AssinaturaPresidenteConselho(this ColumnDescriptor col, ContextoEmissao ctx)
+    {
+        col.Item().ShowEntire().PaddingTop(8).Row(row =>
+        {
+            row.RelativeItem().Border(0.5f).Height(AlturaQuadroDiretoria).Padding(3).AlignCenter().AlignMiddle().Element(c =>
+            {
+                if (DocumentoLayout.AssinaturaSAAF != null)
+                    c.Image(DocumentoLayout.AssinaturaSAAF).FitArea();
+                else
+                    c.AlignBottom().Text(CargoPresidente).FontSize(7);
+            });
+            row.RelativeItem();
+        });
+    }
+
+    private const string CargoPresidente = "Presidente do Conselho Municipal Deliberativo dos Serviços Funerários";
+
+    /// <summary>Altura das células do quadro: suficiente para o carimbo da Coordenação.</summary>
+    private const float AlturaQuadroDiretoria = 66;
+
+    private static string CargoCoordenador(ContextoEmissao ctx)
+        => string.IsNullOrWhiteSpace(ctx.Instituicao.CargoCoordenador)
             ? "Coordenador(a) do CAAFE"
             : ctx.Instituicao.CargoCoordenador;
 
-        col.Item().ShowEntire().PaddingTop(14).Row(row =>
-        {
-            row.RelativeItem().Column(c =>
-            {
-                c.Item().ImageAssinaturaSAAF(85);
-                c.Item().LineHorizontal(0.5f);
-                c.Item().AlignCenter().Text(cargoPresidente).SemiBold().FontSize(8);
-            });
-            row.ConstantItem(16);
-            row.RelativeItem().Column(c =>
-            {
-                c.Item().Height(85);
-                c.Item().LineHorizontal(0.5f);
-                c.Item().AlignCenter().Text(cargoCoordenador).SemiBold().FontSize(8);
-            });
-        });
+    private static void CelulaCarimboCoordenacao(IContainer container, ContextoEmissao ctx)
+    {
+        container.Padding(3).AlignBottom().AlignCenter()
+            .Text($"Carimbo e assinatura — {CargoCoordenador(ctx)}").FontSize(7).FontColor(Colors.Grey.Darken1);
     }
 
     /// <summary>
@@ -234,13 +280,13 @@ public static class DocumentoBlocos
     public static void FechoSimples(this ColumnDescriptor col, ContextoEmissao ctx, string rotulo)
     {
         var data = ctx.DataEmissao.ToString("dd 'de' MMMM 'de' yyyy", new CultureInfo("pt-BR"));
-        col.Item().PaddingTop(14).Text($"Luís Eduardo Magalhães, {data}");
+        col.Item().PaddingTop(8).Text($"Luís Eduardo Magalhães, {data}");
         col.BlocoAssinaturas(rotulo);
     }
 
     public static void Secao(this ColumnDescriptor col, string titulo)
     {
-        col.Item().PaddingTop(4).Background(Colors.Grey.Lighten3).Padding(3).Text(titulo).Bold();
+        col.Item().PaddingTop(4).Background(Colors.Grey.Lighten3).Padding(2).Text(titulo).Bold();
     }
 
     public static void Paragrafo(this ColumnDescriptor col, string texto, bool justificado = true)
@@ -258,7 +304,7 @@ public static class DocumentoBlocos
         if (itens.Length == 0)
             return;
 
-        col.Item().PaddingTop(6).Table(table =>
+        col.Item().PaddingTop(3).Table(table =>
         {
             table.ColumnsDefinition(c =>
             {
@@ -268,7 +314,7 @@ public static class DocumentoBlocos
 
             for (var i = 0; i < itens.Length; i += 2)
             {
-                table.Cell().Padding(2).Text(t =>
+                table.Cell().Padding(1.5f).Text(t =>
                 {
                     t.Span($"{itens[i].rotulo}: ").SemiBold();
                     t.Span(FormatarValor(itens[i].valor));
@@ -276,7 +322,7 @@ public static class DocumentoBlocos
 
                 if (i + 1 < itens.Length)
                 {
-                    table.Cell().Padding(2).Text(t =>
+                    table.Cell().Padding(1.5f).Text(t =>
                     {
                         t.Span($"{itens[i + 1].rotulo}: ").SemiBold();
                         t.Span(FormatarValor(itens[i + 1].valor));
@@ -288,7 +334,7 @@ public static class DocumentoBlocos
 
     public static void Tabela(this ColumnDescriptor col, IReadOnlyList<string> cabecalho, IEnumerable<IReadOnlyList<string>> linhas)
     {
-        col.Item().PaddingTop(6).Table(table =>
+        col.Item().PaddingTop(3).Table(table =>
         {
             table.ColumnsDefinition(c =>
             {
@@ -299,13 +345,13 @@ public static class DocumentoBlocos
             table.Header(h =>
             {
                 foreach (var celula in cabecalho)
-                    h.Cell().Border(0.5f).Background(Colors.Grey.Lighten3).Padding(4).Text(celula).SemiBold();
+                    h.Cell().Border(0.5f).Background(Colors.Grey.Lighten3).Padding(2).Text(celula).SemiBold().FontSize(8.5f);
             });
 
             foreach (var linha in linhas)
             {
                 foreach (var celula in linha)
-                    table.Cell().Border(0.5f).Padding(4).Text(celula);
+                    table.Cell().Border(0.5f).Padding(2).Text(celula).FontSize(8.5f);
             }
         });
     }
@@ -315,9 +361,7 @@ public static class DocumentoBlocos
         if (rotulos.Length == 0)
             return;
 
-        var altura = AlturaSlotAssinatura(rotulos);
-
-        col.Item().PaddingTop(16).Table(table =>
+        col.Item().ShowEntire().PaddingTop(4).Table(table =>
         {
             table.ColumnsDefinition(c =>
             {
@@ -327,83 +371,31 @@ public static class DocumentoBlocos
 
             for (var i = 0; i < rotulos.Length; i += 2)
             {
-                table.Cell().PaddingVertical(14).PaddingHorizontal(8).SlotAssinatura(rotulos[i], altura);
+                table.Cell().PaddingVertical(4).PaddingHorizontal(8).SlotAssinatura(rotulos[i]);
 
                 if (i + 1 < rotulos.Length)
-                    table.Cell().PaddingVertical(14).PaddingHorizontal(8).SlotAssinatura(rotulos[i + 1], altura);
+                    table.Cell().PaddingVertical(4).PaddingHorizontal(8).SlotAssinatura(rotulos[i + 1]);
             }
         });
     }
 
-    private static void SlotAssinatura(this IContainer container, string rotulo, float altura)
+    private static void SlotAssinatura(this IContainer container, string rotulo)
     {
         container.Column(c =>
         {
-            c.Item().Height(altura);
+            c.Item().Height(AlturaSlotAssinatura);
             c.Item().LineHorizontal(0.5f);
-            c.Item().AlignCenter().Text(rotulo).FontSize(10);
+            c.Item().AlignCenter().Text(rotulo).FontSize(8.5f);
         });
     }
 
-    private static float AlturaSlotAssinatura(params string[] rotulos)
-        => AlturaSlotSemAssinatura;
-
-    private const float AlturaSlotSemAssinatura = 100;
-    public const float AlturaSlotComAssinatura = 90;
-
-    public static void ImageAssinaturaSAAF(this IContainer container, float altura = AlturaSlotComAssinatura)
-    {
-        if (DocumentoLayout.AssinaturaSAAF != null)
-            container.Height(altura).AlignBottom().AlignCenter()
-                .Image(DocumentoLayout.AssinaturaSAAF).FitArea();
-    }
-
-    public static void AssinaturaCoordenacao(this ColumnDescriptor col, ContextoEmissao ctx)
-    {
-        var cargo = string.IsNullOrWhiteSpace(ctx.Instituicao.CargoCoordenador)
-            ? "Coordenador(a) do CAAFE"
-            : ctx.Instituicao.CargoCoordenador;
-
-        col.Item().ShowEntire().PaddingTop(16).Row(row =>
-        {
-            row.RelativeItem().Column(c =>
-            {
-                c.Item().Height(100);
-                c.Item().LineHorizontal(0.5f);
-                c.Item().AlignCenter().Text(cargo).FontSize(10);
-            });
-            row.ConstantItem(30);
-            row.ConstantItem(140).Height(85).Border(0.5f).Column(c =>
-            {
-                c.Item().AlignCenter().Text("Carimbo").FontSize(9);
-            });
-        });
-    }
-
-    public static void AssinaturaPresidenteConselho(this ColumnDescriptor col, ContextoEmissao ctx)
-    {
-        const string cargo = "Presidente do Conselho Municipal Deliberativo dos Serviços Funerários";
-
-        col.Item().ShowEntire().PaddingTop(16).Row(row =>
-        {
-            row.RelativeItem().Column(c =>
-            {
-                c.Item().ImageAssinaturaSAAF(85);
-                c.Item().LineHorizontal(0.5f);
-                c.Item().AlignCenter().Text(cargo).FontSize(10);
-            });
-            row.ConstantItem(30);
-            row.ConstantItem(140).Height(70).Border(0.5f).Column(c =>
-            {
-                c.Item().AlignCenter().Text("Carimbo").FontSize(9);
-            });
-        });
-    }
+    /// <summary>Espaço para assinatura manual acima da linha.</summary>
+    private const float AlturaSlotAssinatura = 30;
 
     public static void LocalEData(this ColumnDescriptor col, ContextoEmissao ctx)
     {
         var dataExtenso = ctx.DataEmissao.ToString("dd 'de' MMMM 'de' yyyy", new CultureInfo("pt-BR"));
-        col.Item().PaddingTop(12).Text($"{ctx.Instituicao.MunicipioEmissao} - {ctx.Instituicao.UfEmissao}, {dataExtenso}");
+        col.Item().PaddingTop(6).Text($"{ctx.Instituicao.MunicipioEmissao} - {ctx.Instituicao.UfEmissao}, {dataExtenso}");
     }
 
     private static string FormatarValor(string? valor)

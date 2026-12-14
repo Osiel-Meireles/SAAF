@@ -1,5 +1,5 @@
 @page "/capelas"
-@attribute [Authorize]
+@attribute [Authorize(Policy = "PodeEditar")]
 @using MudBlazor
 @using Sakrus.Core.Entities
 @using Sakrus.Infrastructure.Data
@@ -39,7 +39,10 @@
         <MudTd>
             @if (Permissao.PodeEditar)
             {
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" ToolTip="Excluir" OnClick="@(() => ExcluirCapela(context))" />
+                @if (Permissao.EhAdmin)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" ToolTip="Excluir" OnClick="@(() => ExcluirCapela(context))" />
+                }
             }
         </MudTd>
     </RowTemplate>

@@ -1,3 +1,4 @@
+@using Sakrus.Core.Helpers
 @using Sakrus.Core.Entities
 @using Sakrus.Infrastructure.Data
 @using Microsoft.EntityFrameworkCore
@@ -27,7 +28,8 @@
             <MudGrid>
                 @* Informações básicas *@
                 <MudItem xs="12" sm="6">
-                    <MudText Typo="Typo.body1"><b>Status:</b> @(jazigo.Ocupado ? "Ocupado" : "Livre")</MudText>
+                    <MudText Typo="Typo.body1"><b>Status:</b> @StatusJazigo()</MudText>
+                    <MudText Typo="Typo.body1"><b>Localização:</b> Quadra @jazigo.Quadra · Ala @jazigo.Ala · Lote @jazigo.NumeroLote</MudText>
                     <MudText Typo="Typo.body1"><b>Modelo:</b> @(jazigo.ModeloJazigo?.Nome ?? "N/A")</MudText>
                 </MudItem>
 
@@ -57,11 +59,14 @@
                     <MudItem xs="12" Class="mt-2">
                         <div class="d-flex align-center justify-space-between">
                             <MudText Typo="Typo.subtitle1" Color="Color.Primary"><b>Proprietários / Pessoas Autorizadas</b></MudText>
-                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
-                                       StartIcon="@Icons.Material.Filled.PersonAdd"
-                                       OnClick="AbrirAdicionarAutorizado">
-                                Adicionar Autorizado
-                            </MudButton>
+                            @if (Permissao.PodeEditar)
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Filled.PersonAdd"
+                                           OnClick="AbrirAdicionarAutorizado">
+                                    Adicionar Autorizado
+                                </MudButton>
+                            }
                         </div>
                         <MudDivider Class="mb-2" />
                         <MudList T="object" Dense="true">
@@ -75,7 +80,7 @@
                                             <MudText Inline="true" Typo="Typo.caption" Color="Color.Secondary"> — @VinculoLabel(v.TipoVinculo)</MudText>
                                         </div>
                                         <div class="d-flex align-center">
-                                            @if (v.TipoVinculo == TipoVinculoJazigo.Autorizado && titularAtivo != null)
+                                            @if (Permissao.PodeEditar && v.TipoVinculo == TipoVinculoJazigo.Autorizado && titularAtivo != null)
                                             {
                                                 <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
                                                            StartIcon="@Icons.Material.Filled.PictureAsPdf"
@@ -96,8 +101,64 @@
                     </MudItem>
                 }
 
-                @* Sepultados *@
-                @if (jazigo.Ocupado && falecidos.Any())
+                @* Alerta: falecidos com prazo de exumação vencido (gaveta continua ocupada até a exumação) *@
+                @if (gavetasPrazoVencido.Any())
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
+                            Este jazigo tem @(gavetasPrazoVencido.Count == 1 ? "um falecido" : $"{gavetasPrazoVencido.Count} falecidos")
+                            com prazo de exumação vencido
+                            (@string.Join("; ", gavetasPrazoVencido.Select(g => $"{g.Falecido?.Nome ?? "—"}, gaveta {g.Numero}"))).
+                            A exumação pode liberar espaço para um novo sepultamento.
+                        </MudAlert>
+                    </MudItem>
+                }
+
+                @* Sepultados: sempre visíveis, com gaveta, datas e situação *@
+                @if (jazigo.Gavetas.Any())
+                {
+                    <MudItem xs="12">
+                        <MudText Typo="Typo.subtitle1" Class="mt-2" Color="Color.Primary"><b>Gavetas e sepultados</b></MudText>
+                        <MudSimpleTable Dense="true" Striped="true" Class="mt-1">
+                            <thead>
+                                <tr>
+                                    <th>Gaveta</th>
+                                    <th>Falecido(a)</th>
+                                    <th>Sepultamento</th>
+                                    <th>Exumação permitida a partir de</th>
+                                    <th>Situação</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var g in jazigo.Gavetas.OrdenarPor(g => g.Numero))
+                                {
+                                    var liberacao = RegrasGaveta.DataLiberacao(g);
+                                    <tr>
+                                        <td>@g.Numero</td>
+                                        <td>@(g.Falecido?.Nome ?? "—")</td>
+                                        <td>@(g.DataSepultamento?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                        <td>@(RegrasGaveta.EstaOcupada(g) && liberacao.HasValue ? liberacao.Value.ToString("dd/MM/yyyy") : "—")</td>
+                                        <td>
+                                            @if (!RegrasGaveta.EstaOcupada(g))
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Success">Livre</MudChip>
+                                            }
+                                            else if (RegrasGaveta.PrazoExumacaoVencido(g, DateTime.UtcNow))
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Warning">Ocupada — prazo de exumação vencido</MudChip>
+                                            }
+                                            else
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Error">Ocupada</MudChip>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudItem>
+                }
+                else if (falecidos.Any())
                 {
                     <MudItem xs="12">
                         <MudText Typo="Typo.subtitle1" Class="mt-2" Color="Color.Primary"><b>Sepultados neste local:</b></MudText>
@@ -116,10 +177,13 @@
                 <MudItem xs="12">
                     <div class="d-flex align-center justify-space-between mt-2">
                         <MudText Typo="Typo.subtitle1" Color="Color.Primary"><b>Financeiro</b></MudText>
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
-                                   StartIcon="@Icons.Material.Filled.Edit" OnClick="AbrirEdicaoJazigo">
-                            Editar dados do jazigo
-                        </MudButton>
+                        @if (Permissao.PodeEditar)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Filled.Edit" OnClick="AbrirEdicaoJazigo">
+                                Editar dados do jazigo
+                            </MudButton>
+                        }
                     </div>
                     <MudDivider Class="mb-2" />
                     @if (linhasFinanceiras.Count == 0)
@@ -146,14 +210,20 @@
                                 <MudTd DataLabel="Saldo">@context.Saldo.ToString("C2")</MudTd>
                                 <MudTd DataLabel="Comprovante">@(context.Documento ?? "—")</MudTd>
                                 <MudTd>
-                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
-                                               StartIcon="@Icons.Material.Filled.Payments"
-                                               OnClick="() => AbrirPagamento(context)">@(context.EmAberto ? "Pagar" : "Registrar")</MudButton>
-                                    @if (context.LancamentoId.HasValue)
+                                    @if (Permissao.PodeEditar)
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
+                                                   StartIcon="@Icons.Material.Filled.Payments"
+                                                   OnClick="() => AbrirPagamento(context)">@(context.EmAberto ? "Pagar" : "Registrar")</MudButton>
+                                    }
+                                    @if (context.LancamentoId.HasValue && Permissao.PodeEditar)
                                     {
                                         <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
                                                    StartIcon="@Icons.Material.Filled.Edit"
                                                    OnClick="() => AbrirPagamento(context)">Editar</MudButton>
+                                    }
+                                    @if (context.LancamentoId.HasValue && Permissao.EhAdmin)
+                                    {
                                         <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
                                                    StartIcon="@Icons.Material.Filled.Delete"
                                                    OnClick="() => ExcluirLancamento(context)">Excluir</MudButton>
@@ -169,21 +239,28 @@
     <DialogActions>
         <MudButton OnClick="Cancelar">Fechar</MudButton>
 
-        @if (podeDesmembrar && !temSubLotes)
+        @if (!Permissao.PodeEditar)
+        {
+            @* Visitante: consulta apenas; a Folha Financeira é emitida pela tela de Jazigos. *@
+        }
+        else if (podeDesmembrar && !temSubLotes)
         {
             <MudButton Color="Color.Secondary" Variant="Variant.Outlined" OnClick="AbrirDesmembramento" StartIcon="@Icons.Material.Filled.AccountTree">Desmembrar</MudButton>
         }
-        else if (temSubLotes)
+        else if (temSubLotes && Permissao.EhAdmin)
         {
             <MudButton Color="Color.Warning" Variant="Variant.Outlined" OnClick="DesfazerDivisao" StartIcon="@Icons.Material.Filled.CallMerge">Desfazer Divisão</MudButton>
         }
 
-        @if (falecidos.Any())
+        @if (Permissao.PodeEditar && falecidos.Any())
         {
             <MudButton Color="Color.Error" Variant="Variant.Outlined" OnClick="AbrirExumacao" StartIcon="@Icons.Material.Filled.ArrowUpward">Exumar</MudButton>
         }
 
-        @if (titularAtivo != null || responsavelLegado != null)
+        @if (!Permissao.PodeEditar)
+        {
+        }
+        else if (titularAtivo != null || responsavelLegado != null)
         {
             <MudButton Color="Color.Success" Variant="Variant.Outlined" OnClick="AbrirDocumentos" StartIcon="@Icons.Material.Filled.FolderOpen">Doc. Titular</MudButton>
             <MudButton Color="Color.Info" Variant="Variant.Text" OnClick="GerarTermo" StartIcon="@Icons.Material.Filled.PictureAsPdf">Termo de Concessão</MudButton>
@@ -216,6 +293,18 @@
     private List<Falecido> falecidos = new();
     private List<Sakrus.Services.Documentos.LinhaFinanceira> linhasFinanceiras = new();
     private bool podeDesmembrar = false;
+    private List<Gaveta> gavetasPrazoVencido = new();
+
+    private string StatusJazigo()
+    {
+        if (jazigo == null) return "";
+        if (jazigo.Gavetas.Count == 0) return jazigo.Ocupado ? "Ocupado" : "Livre";
+
+        var ocupadas = jazigo.Gavetas.Count(RegrasGaveta.EstaOcupada);
+        if (ocupadas == 0) return "Livre";
+        if (ocupadas == jazigo.Gavetas.Count) return "Ocupado";
+        return $"Parcialmente ocupado ({ocupadas} de {jazigo.Gavetas.Count} gavetas)";
+    }
     private bool temSubLotes = false;
 
     protected override async Task OnInitializedAsync()
@@ -224,7 +313,7 @@
         DbContext = DbFactory.CreateDbContext();
         jazigo = await DbContext.Jazigos
             .Include(j => j.ModeloJazigo)
-            .Include(j => j.Gavetas)
+            .Include(j => j.Gavetas).ThenInclude(g => g.Falecido)
             .Include(j => j.TipoRevestimento)
             .FirstOrDefaultAsync(j => j.Id == JazigoId);
 
@@ -270,7 +359,11 @@
             }
 
             temSubLotes = await DbContext.Jazigos.AnyAsync(j => j.JazigoPaiId == JazigoId);
-            podeDesmembrar = jazigo.JazigoPaiId == null && !jazigo.Ocupado;
+            podeDesmembrar = jazigo.JazigoPaiId == null && !jazigo.Ocupado && !falecidos.Any();
+            gavetasPrazoVencido = jazigo.Gavetas
+                .Where(g => RegrasGaveta.PrazoExumacaoVencido(g, DateTime.UtcNow))
+                .OrdenarPor(g => g.Numero)
+                .ToList();
 
             linhasFinanceiras = (await Sakrus.Services.Documentos.FinanceiroJazigoComum
                 .MontarLancamentosAsync(DbContext, jazigo, DateTime.UtcNow))
@@ -321,7 +414,7 @@
 
     private async Task ExcluirLancamento(Sakrus.Services.Documentos.LinhaFinanceira linha)
     {
-        if (jazigo == null || !linha.LancamentoId.HasValue) return;
+        if (jazigo == null || !linha.LancamentoId.HasValue || !Permissao.EhAdmin) return;
 
         bool? confirm = await DialogService.ShowMessageBoxAsync(
             "Excluir lançamento",
@@ -439,7 +532,7 @@
 
     private async Task DesfazerDivisao()
     {
-        if (jazigo == null) return;
+        if (jazigo == null || !Permissao.EhAdmin) return;
         
         bool? confirm = await DialogService.ShowMessageBoxAsync(
             "Desfazer Divisão",

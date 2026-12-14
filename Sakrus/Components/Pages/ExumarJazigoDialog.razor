@@ -191,30 +191,14 @@
 
         try
         {
-            // Atualizar tipo de restos mortais do falecido
-            var falecido = await DbContext.Falecidos.FindAsync(falecidoSelecionadoId);
-            if (falecido != null)
-            {
-                falecido.TipoRestosMortais = tipoRestosMortais;
-
-                // BUGFIX: Marcar o falecido como Exumado para impedir re-sepultamento indevido
-                falecido.Status = StatusFalecido.Exumado;
-
-                if (selectedOssuarioId.HasValue)
-                {
-                    falecido.OssuarioId = selectedOssuarioId;
-                }
-
-                DbContext.Falecidos.Update(falecido);
-                await DbContext.SaveChangesAsync();
-            }
-
-            // Registrar exumação no jazigo (libera o jazigo + tenta desfazer divisão)
+            // Uma única operação atômica: registro, falecido (status, restos, ossuário), gaveta e jazigo.
             await JazigoService.ExumarJazigoAsync(
                 falecidoSelecionadoId,
                 JazigoId,
                 executor,
-                observacoes
+                observacoes,
+                tipoRestosMortais,
+                selectedOssuarioId
             );
 
             Snackbar.Add($"Exumação realizada com sucesso no Jazigo {jazigo?.CodigoIdentificador}!", Severity.Success);

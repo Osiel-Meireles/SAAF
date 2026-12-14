@@ -5,13 +5,37 @@ namespace Sakrus.Core.Helpers;
 
 public static class RegrasDocumentos
 {
+    /// <summary>Prazo mínimo para exumação de adultos (anos após o sepultamento).</summary>
     public const int AnosParaExumacao = 5;
-    public const int AnoInicialManutencao = 2020;
+
+    /// <summary>Prazo mínimo para exumação de crianças (até <see cref="IdadeMaximaInfantil"/> anos).</summary>
+    public const int AnosParaExumacaoInfantil = 3;
+
+    /// <summary>Idade máxima (inclusive) em que o falecido é considerado criança para fins de exumação.</summary>
+    public const int IdadeMaximaInfantil = 12;
+
+    /// <summary>Quantidade de exercícios de manutenção exibidos e cobrados (o atual e os 5 anteriores).</summary>
+    public const int ExerciciosManutencaoCobrados = 6;
+
     public const int MaxParcelas = 12;
     public const decimal ParcelaMinima = 100m;
 
-    public static DateTime DataLiberacaoExumacao(DateTime dataSepultamento)
-        => dataSepultamento.AddYears(AnosParaExumacao);
+    /// <summary>
+    /// Primeiro exercício de manutenção ainda cobrado: os últimos <see cref="ExerciciosManutencaoCobrados"/> anos,
+    /// contando o exercício de referência (ex.: em 2026, de 2021 a 2026).
+    /// </summary>
+    public static int PrimeiroExercicioManutencao(int exercicioReferencia)
+        => exercicioReferencia - (ExerciciosManutencaoCobrados - 1);
+
+    public static bool EhInfantil(int? idade)
+        => idade.HasValue && idade.Value <= IdadeMaximaInfantil;
+
+    /// <summary>
+    /// Data a partir da qual a exumação é permitida: 3 anos para crianças (até 12 anos) e 5 anos para adultos.
+    /// Idade desconhecida segue o prazo de adulto.
+    /// </summary>
+    public static DateTime DataLiberacaoExumacao(DateTime dataSepultamento, int? idadeFalecido = null)
+        => dataSepultamento.AddYears(EhInfantil(idadeFalecido) ? AnosParaExumacaoInfantil : AnosParaExumacao);
 
     public static decimal? CalcularAreaM2(decimal? largura, decimal? comprimento)
     {
@@ -66,8 +90,15 @@ public static class RegrasDocumentos
         return opcoes;
     }
 
-    public static string FormatarNumeroAnual(int sequencia, int ano)
-        => $"{sequencia:000}/{ano}";
+    /// <summary>Chave de numeração do Termo de Autorização de Serviços Funerários (formato NNNN/AAAA).</summary>
+    public const string ChaveTermoAutorizacao = "TERMO_AUTORIZACAO";
+
+    public static string FormatarNumeroAnual(int sequencia, int ano, int digitos = 3)
+        => $"{sequencia.ToString(new string('0', Math.Max(1, digitos)))}/{ano}";
+
+    /// <summary>Quantidade de dígitos da sequência por chave de numeração.</summary>
+    public static int DigitosNumeracao(string chave)
+        => chave == ChaveTermoAutorizacao ? 4 : 3;
 
     public static int? CalcularIdade(DateTime? nascimento, DateTime referencia)
     {

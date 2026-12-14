@@ -25,4 +25,10 @@ public class Usuario
     // SEC-04: Campos para proteção contra brute-force (lockout)
     public int TentativasLoginFalhas { get; set; } = 0;
     public DateTime? BloqueadoAte { get; set; }
+
+    /// <summary>
+    /// Obriga o usuário a definir uma nova senha no próximo acesso
+    /// (ativado quando o administrador redefine a senha).
+    /// </summary>
+    public bool DeveTrocarSenha { get; set; }
 }

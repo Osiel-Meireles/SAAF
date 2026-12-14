@@ -65,7 +65,7 @@ public static class GavetaService
             });
         }
 
-        jazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(jazigo, DateTime.UtcNow);
+        jazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(jazigo);
 
         await db.SaveChangesAsync();
 
@@ -81,7 +81,7 @@ public static class GavetaService
         if (jazigo == null)
             return;
 
-        var ocupado = RegrasGaveta.RecalcularOcupacao(jazigo, DateTime.UtcNow);
+        var ocupado = RegrasGaveta.RecalcularOcupacao(jazigo);
         if (ocupado == jazigo.Ocupado)
             return;
 

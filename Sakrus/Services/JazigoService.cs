@@ -88,7 +88,7 @@ public class JazigoService : IJazigoService
         
         if (jazigoPai == null) 
             throw new InvalidOperationException("Jazigo pai não encontrado.");
-        if (jazigoPai.Ocupado) 
+        if (jazigoPai.Ocupado || await _context.Falecidos.AnyAsync(f => f.JazigoId == jazigoPaiId))
             throw new InvalidOperationException("Não é possível desmembrar um jazigo que possui corpos sepultados.");
 
         // Utiliza transação para garantir consistência dos dados
@@ -191,7 +191,14 @@ public class JazigoService : IJazigoService
     // --- Regra de Ouro: Exumação de Jazigo ---
     // Libera o jazigo ao remover o falecido, movendo dados para ExumacaoRegistro
     // Implementa a regra crítica: "A gaveta DEVE libertar o Jazigo para novo sepultamento"
-    public async Task ExumarJazigoAsync(int falecidoId, int jazigoId, ExecutorExumacao executor, string observacoes = "")
+    // Todas as alterações (falecido, gaveta, jazigo e registro) são gravadas numa única transação.
+    public async Task ExumarJazigoAsync(
+        int falecidoId,
+        int jazigoId,
+        ExecutorExumacao executor,
+        string observacoes = "",
+        TipoRestosMortais? tipoRestosMortais = null,
+        int? ossuarioDestinoId = null)
     {
         using var _context = await _dbFactory.CreateDbContextAsync();
         // Utiliza transação para garantir consistência dos dados
@@ -204,9 +211,11 @@ public class JazigoService : IJazigoService
                 .Include(j => j.Gavetas)
                 .FirstOrDefaultAsync(j => j.Id == jazigoId);
 
-            if (jazigo == null || !jazigo.Ocupado)
+            // A condição é o vínculo do falecido com o jazigo (abaixo), não o indicador "Ocupado":
+            // um jazigo com gavetas livres não é "ocupado", mas pode ter falecidos a exumar.
+            if (jazigo == null)
             {
-                throw new InvalidOperationException("Jazigo não encontrado ou já está vago.");
+                throw new InvalidOperationException("Jazigo não encontrado.");
             }
 
             var falecido = await _context.Falecidos
@@ -225,15 +234,20 @@ public class JazigoService : IJazigoService
                 SetorAutorizador = "CAAFE",
                 DataExecucao = DateTime.UtcNow,
                 Executor = executor,
-                Observacoes = observacoes
+                Observacoes = observacoes,
+                OssuarioDestinoId = ossuarioDestinoId
             };
 
             _context.ExumacoesRegistros.Add(exumacao);
-            
+
             // Desvincula o falecido do jazigo (O corpo foi removido)
             falecido.JazigoId = null;
             // BUGFIX: Marcar o falecido como Exumado para impedir re-sepultamento indevido
             falecido.Status = StatusFalecido.Exumado;
+            if (tipoRestosMortais.HasValue)
+                falecido.TipoRestosMortais = tipoRestosMortais.Value;
+            if (ossuarioDestinoId.HasValue)
+                falecido.OssuarioId = ossuarioDestinoId;
             _context.Falecidos.Update(falecido);
 
             // Libera a gaveta que guardava o falecido exumado
@@ -245,9 +259,18 @@ public class JazigoService : IJazigoService
                 _context.Gavetas.Update(gaveta);
             }
 
-            jazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(jazigo, DateTime.UtcNow);
+            if (jazigo.Gavetas.Count > 0)
+            {
+                jazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(jazigo);
+            }
+            else
+            {
+                // Lote sem gavetas: permanece ocupado enquanto houver outro falecido vinculado.
+                jazigo.Ocupado = await _context.Falecidos
+                    .AnyAsync(f => f.JazigoId == jazigo.Id && f.Id != falecidoId);
+            }
             _context.Jazigos.Update(jazigo);
-            
+
             await _context.SaveChangesAsync();
             if (transaction != null) await transaction.CommitAsync();
         }

@@ -1,3 +1,4 @@
+using Sakrus.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 using Sakrus.Core;
 using Sakrus.Core.Entities;
@@ -76,6 +77,9 @@ public class DocumentoEmissaoService : IDocumentoEmissaoService
 
     public async Task<ResultadoEmissao> EmitirAsync(string codigo, int entidadeId, CamposValores campos)
     {
+        if (!NivelAcessoHelper.PodeEmitirDocumento(_currentUser.NivelAcesso, codigo))
+            throw new DocumentoBloqueadoException("Seu perfil de acesso permite emitir somente a Folha Financeira.");
+
         using var db = await _dbFactory.CreateDbContextAsync();
 
         var tipo = await db.TiposDocumento.FirstOrDefaultAsync(t => t.Codigo == codigo && t.Ativo);
@@ -159,6 +163,9 @@ public class DocumentoEmissaoService : IDocumentoEmissaoService
     public async Task<byte[]?> ReimprimirAsync(int documentoEmitidoId)
     {
         using var db = await _dbFactory.CreateDbContextAsync();
+
+        if (NivelAcessoHelper.EhVisualizador(_currentUser.NivelAcesso))
+            return null;
 
         var emitido = await db.DocumentosEmitidos.FindAsync(documentoEmitidoId);
         if (emitido == null || string.IsNullOrWhiteSpace(emitido.PdfCaminho))

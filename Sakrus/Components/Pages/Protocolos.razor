@@ -1,4 +1,5 @@
 @page "/protocolos"
+@attribute [Authorize(Policy = "PodeEditar")]
 @using Sakrus.Core.Entities
 @using Sakrus.Infrastructure.Data
 @using Sakrus.Services.Documentos

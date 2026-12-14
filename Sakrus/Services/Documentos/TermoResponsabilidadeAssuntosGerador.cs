@@ -68,7 +68,7 @@ public class TermoResponsabilidadeAssuntosGerador : GeradorBase
                 ("CPF", titular.Cpf),
                 ("RG", titular.Rg),
                 ("Órgão emissor", titular.OrgaoEmissor),
-                ("Endereço", titular.Endereco),
+                ("Endereço", titular.EnderecoCompleto),
                 ("Telefone", titular.Telefone));
 
             col.Secao("Pessoa autorizada");
@@ -77,7 +77,7 @@ public class TermoResponsabilidadeAssuntosGerador : GeradorBase
                 ("CPF", autorizada.Cpf),
                 ("RG", autorizada.Rg),
                 ("Órgão emissor", autorizada.OrgaoEmissor),
-                ("Endereço", autorizada.Endereco),
+                ("Endereço", autorizada.EnderecoCompleto),
                 ("Telefone", autorizada.Telefone));
 
             col.Secao("Objeto da autorização");

@@ -316,7 +316,8 @@ public class GeradoresJazigoResponsavelTests
         // 2024 (concessão + manutenção), 2025 e 2026 (manutenção).
         Assert.Equal(4, linhas.Count);
         Assert.Equal(1, linhas.Count(l => l.Tipo == TipoLancamento.Concessao));
-        Assert.Equal(100m, linhas.Single(l => l.Tipo == TipoLancamento.Manutencao && l.Exercicio == 2024).ValorDevido);
+        // Manutenção = R$ 100,00/m² × 6 m².
+        Assert.Equal(600m, linhas.Single(l => l.Tipo == TipoLancamento.Manutencao && l.Exercicio == 2024).ValorDevido);
         // Quadra "3" (demais quadras): 6 m² × 366,55.
         Assert.Equal(2199.30m, linhas.Single(l => l.Tipo == TipoLancamento.Concessao).ValorDevido);
     }
@@ -347,10 +348,10 @@ public class GeradoresJazigoResponsavelTests
         Assert.Equal(28m, pago2024.ValorDevido);
         Assert.Equal(0m, pago2024.Saldo);
 
-        // Exercício em aberto usa o valor vigente do tipo de jazigo, sem juros.
+        // Exercício em aberto usa o valor vigente do m² × área (6 m²), sem juros.
         var aberto2025 = linhas.Single(l => l.Tipo == TipoLancamento.Manutencao && l.Exercicio == 2025);
-        Assert.Equal(100m, aberto2025.ValorDevido);
-        Assert.Equal(100m, aberto2025.Saldo);
+        Assert.Equal(600m, aberto2025.ValorDevido);
+        Assert.Equal(600m, aberto2025.Saldo);
     }
 
     [Fact]
@@ -425,8 +426,9 @@ public class GeradoresJazigoResponsavelTests
         Assert.All(parcelas, p => Assert.True(p.Valor >= RegrasDocumentos.ParcelaMinima));
 
         var totalManutencoes = FinanceiroJazigoComum.FiltrarTipo(linhas, TipoLancamento.Manutencao).Sum(l => l.ValorDevido);
-        Assert.Equal(300m, totalManutencoes);
-        Assert.Equal(2499.30m, taxaConcessao + totalManutencoes);
+        // 2024, 2025 e 2026 × (R$ 100,00/m² × 6 m²).
+        Assert.Equal(1800m, totalManutencoes);
+        Assert.Equal(3999.30m, taxaConcessao + totalManutencoes);
     }
 
     [Fact]

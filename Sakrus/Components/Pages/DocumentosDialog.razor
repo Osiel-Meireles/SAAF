@@ -151,12 +151,15 @@
                                            OnClick="@(() => BaixarDocumento(context))" />
                         </MudTd>
                         <MudTd DataLabel="Excluir" Style="text-align:center">
-                            <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
-                                           Color="Color.Error"
-                                           Size="Size.Small"
-                                           Title="Excluir documento"
-                                           Disabled="@(excluindoId.Contains(context.Id) || isSalvando)"
-                                           OnClick="@(() => ExcluirDocumento(context))" />
+                            @if (Permissao.EhAdmin)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
+                                               Color="Color.Error"
+                                               Size="Size.Small"
+                                               Title="Excluir documento"
+                                               Disabled="@(excluindoId.Contains(context.Id) || isSalvando)"
+                                               OnClick="@(() => ExcluirDocumento(context))" />
+                            }
                         </MudTd>
                     </RowTemplate>
                 </MudTable>

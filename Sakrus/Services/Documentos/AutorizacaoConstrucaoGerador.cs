@@ -93,7 +93,7 @@ public class AutorizacaoConstrucaoGerador : GeradorBase
                 ("Órgão emissor", requerente.OrgaoEmissor),
                 ("Estado civil", requerente.EstadoCivil),
                 ("Profissão", requerente.Profissao),
-                ("Endereço", requerente.Endereco),
+                ("Endereço", requerente.EnderecoCompleto),
                 ("Telefone", requerente.Telefone));
 
             FinanceiroJazigoComum.RenderIdentificacaoLote(col, jazigo, null);
@@ -133,8 +133,7 @@ public class AutorizacaoConstrucaoGerador : GeradorBase
             col.BlocoAssinaturas(
                 $"Assinatura do Responsável — {requerente.Nome}",
                 $"Empresa executora — {empresa.Nome}");
-            col.AssinaturaPresidenteConselho(ctx);
-            col.AssinaturaCoordenacao(ctx);
+            col.AssinaturasDiretoria(ctx);
         });
     }
 

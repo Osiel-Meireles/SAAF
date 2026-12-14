@@ -4,6 +4,7 @@
 @inject IJSRuntime JS
 @inject IDialogService DialogService
 @inject AuthenticationStateProvider AuthStateProvider
+@inject IDbContextFactory<Sakrus.Infrastructure.Data.ApplicationDbContext> DbFactory
 
 @* Provedores globais obrigatórios do MudBlazor *@
 <MudThemeProvider Theme="_currentTheme" />
@@ -104,6 +105,39 @@
     private async Task RealizarLogout()
     {
         await JS.InvokeVoidAsync("submitLogoutForm");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var idClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (!int.TryParse(idClaim, out var usuarioId)) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var deveTrocar = await db.Usuarios.AsNoTracking()
+            .Where(u => u.Id == usuarioId)
+            .Select(u => u.DeveTrocarSenha)
+            .FirstOrDefaultAsync();
+        if (!deveTrocar) return;
+
+        // Senha provisória: o usuário só segue no sistema após definir uma senha própria.
+        var options = new DialogOptions
+        {
+            CloseButton = false,
+            CloseOnEscapeKey = false,
+            BackdropClick = false,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+        var parametros = new DialogParameters<Sakrus.Components.Pages.AlterarSenhaDialog> { { d => d.Obrigatorio, true } };
+        DialogResult? resultado;
+        do
+        {
+            var dialog = await DialogService.ShowAsync<Sakrus.Components.Pages.AlterarSenhaDialog>("Definir Nova Senha", parametros, options);
+            resultado = await dialog.Result;
+        } while (resultado is null || resultado.Canceled);
     }
 
     private async Task AbrirDialogAlterarSenha()

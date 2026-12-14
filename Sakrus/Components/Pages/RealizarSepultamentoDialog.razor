@@ -162,6 +162,9 @@
     /// <summary>Data de falecimento do falecido — referência para calcular a idade.</summary>
     [Parameter] public DateTime FalecidoDataFalecimento { get; set; }
 
+    /// <summary>Idade informada manualmente quando a data de nascimento é desconhecida.</summary>
+    [Parameter] public int? FalecidoIdadeInformada { get; set; }
+
     /// <summary>Tipo dos restos mortais — Peça Anatômica libera seleção manual de tipo de gaveta.</summary>
     [Parameter] public TipoRestosMortais TipoRestosMortais { get; set; } = TipoRestosMortais.CorpoInteiro;
 
@@ -204,7 +207,7 @@
     }
 
     private string tipoLocal = "Jazigo";
-    private int anosPermanencia = 3;
+    private int anosPermanencia = RegrasDocumentos.AnosParaExumacao;
     private bool tipoLocalAlterado = false;
 
     /// <summary>True se o falecido é Peça Anatômica (libera seleção manual de tipo de gaveta).</summary>
@@ -236,23 +239,18 @@
         StateHasChanged();
     }
 
-    /// <summary>Calcula se o falecido é infantil com base na DataNascimento vs DataFalecimento.</summary>
+    /// <summary>
+    /// Calcula se o falecido é infantil (até 12 anos) pela data de nascimento ou, na falta dela,
+    /// pela idade informada. Define também o prazo padrão de permanência (3 anos criança, 5 adulto).
+    /// </summary>
     private void CalcularIsInfantil()
     {
-        if (!FalecidoDataNascimento.HasValue)
-        {
-            falecidoIsInfantil = false;
-            return;
-        }
+        var idade = FalecidoDataNascimento.HasValue
+            ? RegrasDocumentos.CalcularIdade(FalecidoDataNascimento.Value.Date, FalecidoDataFalecimento.Date)
+            : FalecidoIdadeInformada;
 
-        var nascimento  = FalecidoDataNascimento.Value.ToLocalTime();
-        var falecimento = FalecidoDataFalecimento.ToLocalTime();
-
-        // Cálculo preciso de anos completos
-        int idade = falecimento.Year - nascimento.Year;
-        if (falecimento < nascimento.AddYears(idade)) idade--;
-
-        falecidoIsInfantil = idade <= 12;
+        falecidoIsInfantil = RegrasDocumentos.EhInfantil(idade);
+        anosPermanencia = falecidoIsInfantil ? RegrasDocumentos.AnosParaExumacaoInfantil : RegrasDocumentos.AnosParaExumacao;
     }
 
     private async Task AbrirMapaSelecao()
@@ -356,6 +354,7 @@
                 if (localSelecionado.GavetaId.HasValue)
                 {
                     var gaveta = await DbContext.Gavetas
+                        .Include(g => g.Falecido)
                         .FirstOrDefaultAsync(g => g.Id == localSelecionado.GavetaId.Value);
                     if (gaveta == null)
                     {
@@ -363,33 +362,11 @@
                         isLoading = false; StateHasChanged(); return;
                     }
 
-                    if (RegrasGaveta.EstaOcupada(gaveta) && !RegrasGaveta.PodeReutilizar(gaveta, DateTime.UtcNow))
+                    // Gaveta ocupada só recebe novo sepultamento após o registro da exumação.
+                    if (RegrasGaveta.EstaOcupada(gaveta))
                     {
-                        var liberacao = RegrasGaveta.DataLiberacao(gaveta);
-                        Snackbar.Add($"A gaveta {gaveta.Numero} está ocupada e só poderá ser reutilizada a partir de {liberacao:dd/MM/yyyy}.", Severity.Error);
+                        Snackbar.Add(RegrasGaveta.MensagemGavetaOcupada(gaveta, DateTime.UtcNow), Severity.Error);
                         isLoading = false; StateHasChanged(); return;
-                    }
-
-                    if (RegrasGaveta.EstaOcupada(gaveta) && gaveta.FalecidoId.HasValue)
-                    {
-                        var anterior = await DbContext.Falecidos
-                            .FirstOrDefaultAsync(f => f.Id == gaveta.FalecidoId.Value);
-                        if (anterior != null)
-                        {
-                            anterior.Status = StatusFalecido.Exumado;
-                            DbContext.Falecidos.Update(anterior);
-
-                            DbContext.ExumacoesRegistros.Add(new ExumacaoRegistro
-                            {
-                                FalecidoId = anterior.Id,
-                                JazigoId = jazigo.Id,
-                                DataAutorizacao = DateTime.UtcNow,
-                                DataExecucao = DateTime.UtcNow,
-                                HorarioExecucao = DateTime.UtcNow.TimeOfDay,
-                                Executor = ExecutorExumacao.CemiterioMunicipal,
-                                Observacoes = "Redução na mesma gaveta"
-                            });
-                        }
                     }
 
                     gaveta.FalecidoId = falecido.Id;
@@ -398,7 +375,7 @@
                 }
 
                 falecido.JazigoId = jazigo.Id;
-                jazigo.Ocupado    = RegrasGaveta.RecalcularOcupacao(jazigo, DateTime.UtcNow);
+                jazigo.Ocupado    = RegrasGaveta.RecalcularOcupacao(jazigo);
                 atendimento.LocalSepultamento = localSelecionado.GavetaId.HasValue
                     ? $"Jazigo {jazigo.CodigoIdentificador} - Gaveta {localSelecionado.GavetaNumero}"
                     : $"Jazigo {jazigo.CodigoIdentificador}";

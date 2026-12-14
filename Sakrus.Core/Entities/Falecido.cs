@@ -110,7 +110,14 @@ namespace Sakrus.Core.Entities
 
         public DateTime? DataSepultamento { get; set; }
 
+        /// <summary>
+        /// Idade informada manualmente quando a data de nascimento é desconhecida.
+        /// Ignorada quando há data de nascimento (a idade é calculada).
+        /// </summary>
+        [Range(0, 150)]
+        public int? IdadeInformada { get; set; }
+
         [NotMapped]
-        public int? Idade => RegrasDocumentos.CalcularIdade(DataNascimento, DataFalecimento);
+        public int? Idade => RegrasDocumentos.CalcularIdade(DataNascimento, DataFalecimento) ?? IdadeInformada;
     }
 }

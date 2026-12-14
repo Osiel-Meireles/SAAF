@@ -123,9 +123,9 @@ public class SepultamentoGavetaTests
     }
 
     [Fact]
-    public async Task RegistrarSepultamento_EmGavetaOcupadaHaSeisAnos_RegistraReducao()
+    public async Task RegistrarSepultamento_EmGavetaComPrazoVencido_ExigeExumacaoAntes()
     {
-        const string nome = nameof(RegistrarSepultamento_EmGavetaOcupadaHaSeisAnos_RegistraReducao);
+        const string nome = nameof(RegistrarSepultamento_EmGavetaComPrazoVencido_ExigeExumacaoAntes);
         int jazigoId, gaveta1Id;
         int falecidoAnteriorId;
 
@@ -147,18 +147,15 @@ public class SepultamentoGavetaTests
 
         var service = CriarService(nome);
 
-        var novo = await service.RegistrarSepultamentoAsync(NovoFalecido("Novo", jazigoId), gaveta1Id);
+        // Sem exumação registrada, a gaveta continua ocupada mesmo com o prazo vencido.
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.RegistrarSepultamentoAsync(NovoFalecido("Novo", jazigoId), gaveta1Id));
+        Assert.Contains("registre a exumação", ex.Message);
 
         using (var db = CriarContexto(nome))
         {
-            Assert.Equal(novo.Id, (await db.Gavetas.FirstAsync(g => g.Id == gaveta1Id)).FalecidoId);
-            Assert.Equal(StatusFalecido.Exumado, (await db.Falecidos.FirstAsync(f => f.Id == falecidoAnteriorId)).Status);
-
-            var reducao = await db.ExumacoesRegistros.FirstAsync();
-            Assert.Equal(falecidoAnteriorId, reducao.FalecidoId);
-            Assert.Equal(jazigoId, reducao.JazigoId);
-            Assert.Equal("Redução na mesma gaveta", reducao.Observacoes);
-            Assert.Equal(ExecutorExumacao.CemiterioMunicipal, reducao.Executor);
+            Assert.Equal(falecidoAnteriorId, (await db.Gavetas.FirstAsync(g => g.Id == gaveta1Id)).FalecidoId);
+            Assert.False(await db.ExumacoesRegistros.AnyAsync());
         }
     }
 

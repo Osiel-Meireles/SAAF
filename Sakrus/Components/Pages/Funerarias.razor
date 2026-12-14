@@ -1,5 +1,5 @@
 @page "/funerarias"
-@attribute [Authorize]
+@attribute [Authorize(Policy = "PodeEditar")]
 @using Sakrus.Core.Entities
 @using Sakrus.Infrastructure.Data
 @using Microsoft.EntityFrameworkCore
@@ -46,7 +46,10 @@
             @if (Permissao.PodeEditar)
             {
                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" Title="Editar" OnClick="@(() => OpenEditForm(context))" />
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="Excluir" OnClick="@(() => Delete(context))" />
+                @if (Permissao.EhAdmin)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="Excluir" OnClick="@(() => Delete(context))" />
+                }
             }
         </MudTd>
     </RowTemplate>

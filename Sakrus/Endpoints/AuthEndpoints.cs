@@ -1,3 +1,4 @@
+using Sakrus.Core.Enums;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -73,6 +74,10 @@ public static class AuthEndpoints
             var user = httpContext.User;
             if (user.Identity?.IsAuthenticated != true)
                 return Results.Unauthorized();
+
+            // Perfil Visualizador (visitante) não acessa documentos anexados.
+            if (user.IsInRole(NivelAcessoHelper.RoleVisualizador))
+                return Results.Forbid();
 
             var doc = await db.DocumentosAnexos.FindAsync(id);
             if (doc is null)

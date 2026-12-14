@@ -1,6 +1,7 @@
 using BCrypt.Net;
 using Microsoft.EntityFrameworkCore;
 using Sakrus.Core.Entities;
+using Sakrus.Core.Helpers;
 using Sakrus.Infrastructure.Data;
 
 namespace Sakrus.Data;
@@ -237,7 +238,7 @@ public class DatabaseSeeder
     {
         var catalogo = new List<(string Codigo, string Nome, string EntidadeTipo, bool ExigeNumeroUnico, bool GeraNumeroNaPrimeiraEmissao, string? ChaveNumeracao)>
         {
-            ("1", "Termo de Sepultamento", "Atendimento", false, false, null),
+            ("1", "Termo de Sepultamento", "Atendimento", true, true, RegrasDocumentos.ChaveTermoAutorizacao),
             ("2", "Termo de Sepultamento de Peças Anatômicas", "Atendimento", false, false, null),
             ("3", "Termo de Translado", "Atendimento", false, false, null),
             ("4", "Termo de Uso de Capela", "Atendimento", false, false, null),
@@ -262,7 +263,30 @@ public class DatabaseSeeder
             ("20", "Folha de Regularização", "Jazigo", false, false, null)
         };
 
-        var codigosExistentes = await _context.TiposDocumento.Select(t => t.Codigo).ToListAsync();
+        // Sincroniza a configuração de numeração dos tipos já cadastrados com o catálogo
+        // (ex.: o Termo de Autorização passou a ter numeração própria NNNN/AAAA).
+        var existentes = await _context.TiposDocumento.ToListAsync();
+        var alterouNumeracao = false;
+        foreach (var tipo in existentes)
+        {
+            var item = catalogo.FirstOrDefault(c => c.Codigo == tipo.Codigo);
+            if (item.Codigo == null)
+                continue;
+
+            if (tipo.ExigeNumeroUnico != item.ExigeNumeroUnico
+                || tipo.GeraNumeroNaPrimeiraEmissao != item.GeraNumeroNaPrimeiraEmissao
+                || tipo.ChaveNumeracao != item.ChaveNumeracao)
+            {
+                tipo.ExigeNumeroUnico = item.ExigeNumeroUnico;
+                tipo.GeraNumeroNaPrimeiraEmissao = item.GeraNumeroNaPrimeiraEmissao;
+                tipo.ChaveNumeracao = item.ChaveNumeracao;
+                alterouNumeracao = true;
+            }
+        }
+        if (alterouNumeracao)
+            await _context.SaveChangesAsync();
+
+        var codigosExistentes = existentes.Select(t => t.Codigo).ToList();
         var novos = new List<TipoDocumento>();
         for (var i = 0; i < catalogo.Count; i++)
         {

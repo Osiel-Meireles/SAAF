@@ -178,6 +178,7 @@ public class AuthService : IAuthService
             return (false, MensagemSenhaFraca);
 
         usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(novaSenha);
+        usuario.DeveTrocarSenha = false;
         await _context.SaveChangesAsync();
 
         _logger.LogInformation("Senha alterada para o usuário ID: {Id}", usuarioId);
@@ -247,6 +248,8 @@ public class AuthService : IAuthService
         // SEC-02: Gerar senha aleatória criptograficamente segura
         var novaSenha = GerarSenhaSegura(10);
         usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(novaSenha);
+        // A senha provisória deve ser trocada pelo próprio usuário no próximo acesso.
+        usuario.DeveTrocarSenha = true;
         await _context.SaveChangesAsync();
 
         _logger.LogInformation("Senha redefinida pelo admin para usuário ID: {Id}", usuarioId);

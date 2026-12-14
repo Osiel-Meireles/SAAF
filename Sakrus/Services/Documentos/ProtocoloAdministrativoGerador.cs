@@ -44,7 +44,7 @@ public class ProtocoloAdministrativoGerador : GeradorBase
                 ("Nome", responsavel?.Nome),
                 ("CPF", DadosComuns.FormatarCpf(responsavel?.CPF)),
                 ("RG", string.IsNullOrWhiteSpace(responsavel?.RG) ? null : responsavel.RG),
-                ("Endereço", string.IsNullOrWhiteSpace(responsavel?.Endereco) ? null : responsavel.Endereco),
+                ("Endereço", DadosComuns.FormatarEndereco(responsavel?.Endereco, responsavel?.Numero, responsavel?.Bairro, responsavel?.MunicipioUf)),
                 ("Telefone", string.IsNullOrWhiteSpace(responsavel?.Telefone) ? null : responsavel.Telefone));
 
             if (jazigo != null)

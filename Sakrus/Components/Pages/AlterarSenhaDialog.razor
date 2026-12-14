@@ -8,10 +8,16 @@
 
 <MudDialog>
     <DialogContent>
+        @if (Obrigatorio)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4">
+                Sua senha foi redefinida pelo administrador. Defina uma nova senha pessoal para continuar.
+            </MudAlert>
+        }
         <MudForm @ref="_form" @bind-IsValid="@_isValid">
             <MudTextField @bind-Value="_senhaAtual" Label="Senha Atual" Required="true" RequiredError="Informe sua senha atual" InputType="@(_mostrarSenha ? InputType.Text : InputType.Password)" Class="mb-4" />
             
-            <MudTextField @bind-Value="_novaSenha" Label="Nova Senha" Required="true" RequiredError="Informe a nova senha" InputType="@(_mostrarSenha ? InputType.Text : InputType.Password)" HelperText="Mínimo 8 caracteres, ao menos 1 maiúscula e 1 número" Class="mb-4" />
+            <MudTextField @bind-Value="_novaSenha" Label="Nova Senha" Required="true" RequiredError="Informe a nova senha" InputType="@(_mostrarSenha ? InputType.Text : InputType.Password)" HelperText="Mínimo 10 caracteres, com 1 maiúscula, 1 número e 1 caractere especial" Class="mb-4" />
             
             <MudTextField @bind-Value="_confirmarNovaSenha" Label="Confirmar Nova Senha" Required="true" RequiredError="Confirme a nova senha" InputType="@(_mostrarSenha ? InputType.Text : InputType.Password)" 
                           Validation="@(new Func<string, string>(ValidarConfirmacaoSenha))" Class="mb-4" />
@@ -20,13 +26,19 @@
         </MudForm>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        @if (!Obrigatorio)
+        {
+            <MudButton OnClick="Cancel">Cancelar</MudButton>
+        }
         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SalvarSenha" Disabled="@(!_isValid || _salvando)">Salvar</MudButton>
     </DialogActions>
 </MudDialog>
 
 @code {
     [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+
+    /// <summary>Troca forçada após redefinição pelo administrador: o diálogo não pode ser cancelado.</summary>
+    [Parameter] public bool Obrigatorio { get; set; }
     private MudForm _form = null!;
     
     private string _senhaAtual = "";

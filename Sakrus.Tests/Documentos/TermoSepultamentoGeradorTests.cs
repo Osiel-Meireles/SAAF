@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Text;
 using Sakrus.Core.Entities;
 using Sakrus.Services.Documentos;
@@ -6,12 +7,14 @@ namespace Sakrus.Tests.Documentos;
 
 public class TermoSepultamentoGeradorTests
 {
-    private static async Task<(TestDbContextFactory factory, int atendimentoId, ConfiguracaoInstitucional instituicao)> CriarBaseAsync(bool comEmpresa = true, bool vinculaGaveta = true)
+    private static async Task<(TestDbContextFactory factory, int atendimentoId, ConfiguracaoInstitucional instituicao)> CriarBaseAsync(bool comEmpresa = true, bool vinculaGaveta = true,
+        bool comFuneraria = true, string nomeCemiterio = "Bela Vista")
     {
         var factory = new TestDbContextFactory("termo-sepultamento-" + Guid.NewGuid());
         using var db = factory.CreateDbContext();
 
-        var cemiterio = new Cemiterio { Nome = "Bela Vista" };
+        var cemiterio = new Cemiterio { Nome = nomeCemiterio };
+        db.Funerarias.Add(new Funeraria { Nome = "HPF SERVICE LTDA", EhExecutora = true, Ativo = true });
         var classificacao = new ClassificacaoEspaco { Nome = "Tipo A", Natureza = NaturezaEspaco.Gaveta };
         var responsavel = new Responsavel
         {
@@ -56,7 +59,7 @@ public class TermoSepultamentoGeradorTests
         {
             Responsavel = responsavel,
             Falecido = falecido,
-            Funeraria = funeraria,
+            Funeraria = comFuneraria ? funeraria : null,
             EmpresaExecutora = comEmpresa ? funeraria : null,
             DataSepultamento = new DateTime(2026, 4, 8),
             HorarioSepultamento = new TimeSpan(10, 30, 0),
@@ -132,10 +135,42 @@ public class TermoSepultamentoGeradorTests
         Assert.Equal(1, ContarPaginas(pdf));
     }
 
-    [Fact]
-    public async Task SemEmpresaExecutora_Bloqueia()
+    private static async Task<Funeraria> ResolverEmpresaAsync(TestDbContextFactory factory, int atendimentoId)
     {
-        var (factory, atendimentoId, instituicao) = await CriarBaseAsync(comEmpresa: false);
+        using var db = factory.CreateDbContext();
+        var atendimento = await db.Atendimentos
+            .Include(a => a.Falecido)
+            .FirstAsync(a => a.Id == atendimentoId);
+        var (_, empresa, _) = await SepultamentoComum.ResolverDadosSepultamentoAsync(
+            factory, db, CriarContexto(atendimentoId, new ConfiguracaoInstitucional()), atendimento);
+        return empresa;
+    }
+
+    [Fact]
+    public async Task SemEmpresaExecutora_ForaDoJardimDaSaudade_UsaFunerariaDoAtendimento()
+    {
+        var (factory, atendimentoId, _) = await CriarBaseAsync(comEmpresa: false);
+
+        var empresa = await ResolverEmpresaAsync(factory, atendimentoId);
+
+        Assert.Equal("Funerária X", empresa.Nome);
+    }
+
+    [Fact]
+    public async Task SemEmpresaExecutora_NoJardimDaSaudade_UsaExecutoraContratada()
+    {
+        var (factory, atendimentoId, _) = await CriarBaseAsync(
+            comEmpresa: false, nomeCemiterio: "CEMITÉRIO MUNICIPAL JARDIM DA SAUDADE");
+
+        var empresa = await ResolverEmpresaAsync(factory, atendimentoId);
+
+        Assert.Equal("HPF SERVICE LTDA", empresa.Nome);
+    }
+
+    [Fact]
+    public async Task SemEmpresaExecutoraNemFuneraria_Bloqueia()
+    {
+        var (factory, atendimentoId, instituicao) = await CriarBaseAsync(comEmpresa: false, comFuneraria: false);
         var gerador = new TermoSepultamentoGerador(factory);
 
         var ex = await Assert.ThrowsAsync<DocumentoBloqueadoException>(

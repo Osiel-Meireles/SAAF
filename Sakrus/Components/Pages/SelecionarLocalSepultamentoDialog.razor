@@ -111,7 +111,7 @@
                                                                             var gDisponivel = GavetaDisponivel(gaveta);
                                                                             var gCorFundo   = gIsSelected    ? "#1976d2"
                                                                                             : !RegrasGaveta.EstaOcupada(gaveta) ? "#4caf50"
-                                                                                            : gDisponivel ? "#ff9800"
+                                                                                            : RegrasGaveta.PrazoExumacaoVencido(gaveta, referencia) ? "#ff9800"
                                                                                             : "#f44336";
 
                                                                             <MudTooltip Text="@($"Gaveta {gaveta.Numero} — {SituacaoGaveta(gaveta)}")">
@@ -297,13 +297,13 @@
 
     private readonly DateTime referencia = DateTime.UtcNow;
 
-    private bool GavetaDisponivel(Gaveta gaveta) => RegrasGaveta.EstaDisponivel(gaveta, referencia);
+    private bool GavetaDisponivel(Gaveta gaveta) => RegrasGaveta.EstaDisponivel(gaveta);
 
     private string SituacaoGaveta(Gaveta gaveta)
         => !RegrasGaveta.EstaOcupada(gaveta)
             ? "Livre"
-            : RegrasGaveta.PodeReutilizar(gaveta, referencia)
-                ? "Liberada para novo sepultamento (5 anos)"
+            : RegrasGaveta.PrazoExumacaoVencido(gaveta, referencia)
+                ? "Ocupada — prazo de exumação vencido (registre a exumação para liberar)"
                 : "Ocupada";
 
     private bool JazigoSelecionavel(Jazigo jazigo)
@@ -324,7 +324,7 @@
         {
             var todosJazigos = await db.Jazigos
                 .Include(j => j.Falecidos)
-                .Include(j => j.Gavetas)
+                .Include(j => j.Gavetas).ThenInclude(g => g.Falecido)
                 .Where(j => !db.Jazigos.Any(filho => filho.JazigoPaiId == j.Id))
                 .Where(j => j.IsInfantil == FalecidoIsInfantil)          // Regra de negócio
                 // Apenas jazigos com pelo menos um proprietário/responsável ativo vinculado

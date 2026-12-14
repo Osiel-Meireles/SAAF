@@ -61,7 +61,7 @@ public static class FinanceiroJazigoComum
     }
 
     /// <summary>
-    /// Valor anual da manutenção: prevalece o valor do tipo de jazigo; na ausência dele,
+    /// Valor anual da manutenção por m² (multiplicado pela área do lote): prevalece o valor do tipo de jazigo; na ausência dele,
     /// o valor do tipo de revestimento vinculado; por último, a taxa de manutenção base da configuração financeira.
     /// </summary>
     public static async Task<decimal> ObterValorManutencaoAsync(ApplicationDbContext db, Jazigo jazigo)
@@ -129,6 +129,37 @@ public static class FinanceiroJazigoComum
             : dataEmissao.Date;
     }
 
+    /// <summary>
+    /// Data que define o mês de vencimento da manutenção anual: a data do primeiro sepultamento
+    /// realizado no jazigo (inclusive de falecidos já exumados); sem sepultamento (gaveta reservada),
+    /// a data-base de aquisição.
+    /// </summary>
+    public static async Task<DateTime> ResolverDataVencimentoAsync(ApplicationDbContext db, Jazigo jazigo, DateTime dataBase)
+    {
+        var sepultadosAtuais = db.Falecidos
+            .Where(f => f.JazigoId == jazigo.Id && f.DataSepultamento != null)
+            .Select(f => f.DataSepultamento);
+
+        var exumadosDoJazigo = db.ExumacoesRegistros
+            .Where(e => e.JazigoId == jazigo.Id && e.Falecido.DataSepultamento != null)
+            .Select(e => e.Falecido.DataSepultamento);
+
+        var primeiroFalecido = await sepultadosAtuais.Concat(exumadosDoJazigo).MinAsync();
+
+        var primeiraGaveta = jazigo.Gavetas
+            .Where(g => g.DataSepultamento.HasValue)
+            .Select(g => (DateTime?)g.DataSepultamento!.Value)
+            .Min();
+
+        var primeiro = new[] { primeiroFalecido, primeiraGaveta }
+            .Where(d => d.HasValue)
+            .Select(d => d!.Value)
+            .DefaultIfEmpty()
+            .Min();
+
+        return primeiro != default ? primeiro : dataBase;
+    }
+
     public static async Task<IReadOnlyList<LinhaFinanceira>> MontarLancamentosAsync(
         ApplicationDbContext db,
         Jazigo jazigo,
@@ -160,8 +191,10 @@ public static class FinanceiroJazigoComum
         var valorConcessaoM2 = await ObterValorConcessaoM2Async(db, jazigo);
         var valorManutencao = await ObterValorManutencaoAsync(db, jazigo);
         var anoAquisicao = dataBase.Year;
-        var manutencaoInicial = Math.Max(anoAquisicao, RegrasDocumentos.AnoInicialManutencao);
         var exercicioReferencia = referencia.Year;
+        // Somente os últimos 6 exercícios de manutenção são exibidos e cobrados (ex.: em 2026, de 2021 a 2026).
+        // Exercícios anteriores deixam de ser cobrados, inclusive na folha de regularização.
+        var manutencaoInicial = Math.Max(anoAquisicao, RegrasDocumentos.PrimeiroExercicioManutencao(exercicioReferencia));
         var exercicioMaximo = lancamentos.Count > 0
             ? Math.Max(exercicioReferencia, lancamentos.Max(l => l.Exercicio))
             : exercicioReferencia;
@@ -171,7 +204,7 @@ public static class FinanceiroJazigoComum
 
         var linhas = new List<LinhaFinanceira>();
 
-        for (var exercicio = anoAquisicao; exercicio <= exercicioMaximo; exercicio++)
+        for (var exercicio = Math.Min(anoAquisicao, manutencaoInicial); exercicio <= exercicioMaximo; exercicio++)
         {
             var tipos = new List<TipoLancamento>(2);
             if (exercicio == anoAquisicao)
@@ -231,11 +264,14 @@ public static class FinanceiroJazigoComum
         }
 
         // Manutenção: exercício quitado preserva o valor histórico registrado.
-        // Exercício em aberto (ou sem lançamento) passa a valer o valor vigente do tipo de jazigo.
+        // Exercício em aberto (ou sem lançamento) vale o valor vigente do m² × área do lote.
         if (doAno.Any(l => l.Pago))
             return Math.Round(doAno.Sum(l => l.Valor), 2, MidpointRounding.AwayFromZero);
 
-        return valorManutencao;
+        if (area == null || valorManutencao <= 0m)
+            return 0m;
+
+        return RegrasDocumentos.CalcularValor(area.Value, valorManutencao);
     }
 
     public static IReadOnlyList<LinhaFinanceira> FiltrarTipo(IEnumerable<LinhaFinanceira> linhas, TipoLancamento tipo)
@@ -244,19 +280,26 @@ public static class FinanceiroJazigoComum
     public static void RenderIdentificacaoLote(ColumnDescriptor col, Jazigo jazigo, string? gaveta)
     {
         col.Secao("Identificação e características do lote");
-        col.Campos(
+        var campos = new List<(string, string?)>
+        {
             ("Cemitério", jazigo.Cemiterio?.Nome),
             ("Código do jazigo", string.IsNullOrWhiteSpace(jazigo.CodigoIdentificador) ? null : jazigo.CodigoIdentificador),
             ("Quadra", string.IsNullOrWhiteSpace(jazigo.Quadra) ? null : jazigo.Quadra),
             ("Ala", string.IsNullOrWhiteSpace(jazigo.Ala) ? null : jazigo.Ala),
-            ("Lote", string.IsNullOrWhiteSpace(jazigo.NumeroLote) ? null : jazigo.NumeroLote),
-            ("Gaveta relacionada", string.IsNullOrWhiteSpace(gaveta) ? null : gaveta),
+            ("Lote", string.IsNullOrWhiteSpace(jazigo.NumeroLote) ? null : jazigo.NumeroLote)
+        };
+        if (!string.IsNullOrWhiteSpace(gaveta))
+            campos.Add(("Gaveta relacionada", gaveta));
+        campos.AddRange(new (string, string?)[]
+        {
             ("Tipo de sepultura", jazigo.ModeloJazigo?.Nome),
             ("Tipo/classificação do jazigo", jazigo.ClassificacaoEspaco?.Nome),
             ("Revestimento", string.IsNullOrWhiteSpace(jazigo.Revestimento) ? null : jazigo.Revestimento),
             ("Largura", jazigo.Largura.HasValue ? $"{jazigo.Largura.Value.ToString("0.##")} m" : null),
             ("Comprimento", jazigo.Comprimento.HasValue ? $"{jazigo.Comprimento.Value.ToString("0.##")} m" : null),
-            ("Área total", DadosComuns.FormatarArea(jazigo.AreaM2)));
+            ("Área total", DadosComuns.FormatarArea(jazigo.AreaM2))
+        });
+        col.Campos(campos.ToArray());
     }
 
     /// <summary>

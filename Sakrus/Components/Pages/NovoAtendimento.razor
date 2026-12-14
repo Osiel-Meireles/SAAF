@@ -1,5 +1,5 @@
 @page "/novo-atendimento"
-@attribute [Authorize]
+@attribute [Authorize(Policy = "PodeEditar")]
 @using Sakrus.Core.Entities
 @using Sakrus.Infrastructure.Data
 @using Microsoft.EntityFrameworkCore
@@ -96,6 +96,13 @@ else
                 <MudItem xs="12" sm="3">
                     <MudDatePicker Label="Data de Nascimento" @bind-Date="dataNascimento" Editable="true" HelperText="Opcional — usado para regra de jazigo infantil" />
                 </MudItem>
+                @if (!dataNascimento.HasValue)
+                {
+                    <MudItem xs="12" sm="3">
+                        <MudNumericField T="int?" Label="Idade (anos)" @bind-Value="novoAtendimento.Falecido.IdadeInformada" Min="0" Max="150"
+                                         HelperText="Sem data de nascimento: até 12 anos, exumação em 3 anos" />
+                    </MudItem>
+                }
 
                 <MudItem xs="12" sm="3">
                     <MudSelect T="string" Label="Sexo" @bind-Value="novoAtendimento.Falecido.Sexo">
@@ -530,7 +537,10 @@ else
                 novoAtendimento.Falecido.DataFalecimento = DateTime.UtcNow;
 
             if (dataNascimento.HasValue)
+            {
                 novoAtendimento.Falecido.DataNascimento = DateTime.SpecifyKind(dataNascimento.Value, DateTimeKind.Utc);
+                novoAtendimento.Falecido.IdadeInformada = null;
+            }
 
             // ROB-04: Lógica de vinculação do Responsável
             if (EhIndigente)

@@ -23,13 +23,7 @@ public static class SepultamentoComum
             throw new DocumentoBloqueadoException(
                 "Não foi possível identificar o local de sepultamento. Realize o sepultamento pelo modal de sepultamento.");
 
-        var empresaExecutoraId = ctx.Campos.GetInt("empresaExecutoraId") ?? atendimento.EmpresaExecutoraId;
-        if (empresaExecutoraId == null)
-            throw new DocumentoBloqueadoException("Sepultamento exige empresa executora");
-
-        var empresa = await db.Funerarias.FindAsync(empresaExecutoraId.Value);
-        if (empresa == null)
-            throw new DocumentoBloqueadoException("Empresa executora não encontrada");
+        var empresa = await ResolverEmpresaResponsavelAsync(db, ctx, atendimento, local);
 
         var dataSepultamento = atendimento.DataSepultamento;
         var horaSepultamento = atendimento.HorarioSepultamento;
@@ -45,6 +39,45 @@ public static class SepultamentoComum
 
         return (local, empresa, dataHora);
     }
+
+    /// <summary>
+    /// Empresa responsável pelo sepultamento:
+    /// 1) a informada no documento ou no atendimento;
+    /// 2) no Cemitério Jardim da Saudade, a empresa executora contratada (ex.: HPF);
+    /// 3) nos demais cemitérios, a funerária que realizou o atendimento.
+    /// </summary>
+    private static async Task<Funeraria> ResolverEmpresaResponsavelAsync(
+        ApplicationDbContext db, ContextoEmissao ctx, Atendimento atendimento, LocalCemiterial local)
+    {
+        var empresaId = ctx.Campos.GetInt("empresaExecutoraId") ?? atendimento.EmpresaExecutoraId;
+        if (empresaId != null)
+        {
+            return await db.Funerarias.FindAsync(empresaId.Value)
+                ?? throw new DocumentoBloqueadoException("Empresa executora não encontrada");
+        }
+
+        if (EhJardimDaSaudade(local.Cemiterio))
+        {
+            var executora = await db.Funerarias
+                .Where(f => f.EhExecutora && f.Ativo)
+                .OrderBy(f => f.Id)
+                .FirstOrDefaultAsync();
+            if (executora != null)
+                return executora;
+        }
+        else if (atendimento.FunerariaId != null)
+        {
+            var funeraria = await db.Funerarias.FindAsync(atendimento.FunerariaId.Value);
+            if (funeraria != null)
+                return funeraria;
+        }
+
+        throw new DocumentoBloqueadoException("Sepultamento exige empresa executora ou funerária do atendimento");
+    }
+
+    internal static bool EhJardimDaSaudade(string? cemiterio) =>
+        !string.IsNullOrWhiteSpace(cemiterio)
+        && cemiterio.Contains("JARDIM DA SAUDADE", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<LocalCemiterial?> ResolverLocalSepultamentoAsync(ApplicationDbContext db, Atendimento atendimento)
     {

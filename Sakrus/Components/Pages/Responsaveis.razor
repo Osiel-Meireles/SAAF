@@ -69,12 +69,15 @@
             <MudText Typo="Typo.body2">@context.TotalAtendimentos</MudText>
         </MudTd>
         <MudTd DataLabel="Ações">
+            @if (Permissao.PodeEditar)
+            {
             <MudIconButton Icon="@Icons.Material.Filled.FolderOpen" Color="Color.Warning"
                            Size="Size.Small" Title="Ver Documentos"
                            OnClick="@(() => OpenDocumentos(context))" />
             <MudIconButton Icon="@Icons.Material.Filled.FolderShared" Color="Color.Tertiary"
                            Size="Size.Small" Title="Protocolos e Documentos"
                            OnClick="@(() => OpenProtocolos(context))" />
+            }
             <MudIconButton Icon="@Icons.Material.Filled.Description" Color="Color.Primary"
                            Size="Size.Small" Title="Emitir Documentos"
                            OnClick="@(() => AbrirEmissaoDocumentos(context))" />
@@ -88,8 +91,11 @@
                                OnClick="@(() => OpenVincularJazigo(context))" />
                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
                                Size="Size.Small" OnClick="@(() => OpenEditForm(context))" />
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
-                               Size="Size.Small" OnClick="@(() => Delete(context))" />
+                @if (Permissao.EhAdmin)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
+                                   Size="Size.Small" OnClick="@(() => Delete(context))" />
+                }
             }
         </MudTd>
     </RowTemplate>

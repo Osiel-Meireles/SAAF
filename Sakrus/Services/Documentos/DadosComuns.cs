@@ -16,7 +16,11 @@ public record PessoaQualificacao(
     string? Parentesco,
     string? Numero = null,
     string? Bairro = null,
-    string? MunicipioUf = null);
+    string? MunicipioUf = null)
+{
+    /// <summary>Endereço completo: logradouro, número, bairro e município/UF.</summary>
+    public string? EnderecoCompleto => DadosComuns.FormatarEndereco(Endereco, Numero, Bairro, MunicipioUf);
+}
 
 public record FalecidoQualificacao(
     string Nome,
@@ -189,7 +193,10 @@ public static class DadosComuns
                 string.IsNullOrWhiteSpace(vinculo.Responsavel.Endereco) ? null : vinculo.Responsavel.Endereco,
                 string.IsNullOrWhiteSpace(vinculo.Responsavel.Profissao) ? null : vinculo.Responsavel.Profissao,
                 string.IsNullOrWhiteSpace(vinculo.Responsavel.EstadoCivil) ? null : vinculo.Responsavel.EstadoCivil,
-                TipoVinculoTexto(vinculo.TipoVinculo));
+                TipoVinculoTexto(vinculo.TipoVinculo),
+                string.IsNullOrWhiteSpace(vinculo.Responsavel.Numero) ? null : vinculo.Responsavel.Numero,
+                string.IsNullOrWhiteSpace(vinculo.Responsavel.Bairro) ? null : vinculo.Responsavel.Bairro,
+                string.IsNullOrWhiteSpace(vinculo.Responsavel.MunicipioUf) ? null : vinculo.Responsavel.MunicipioUf);
 
     public static string TipoVinculoTexto(TipoVinculoJazigo tipo)
         => tipo switch
@@ -245,6 +252,19 @@ public static class DadosComuns
             throw new DocumentoBloqueadoException("Atendimento não encontrado");
 
         return atendimento;
+    }
+
+    /// <summary>
+    /// Monta o endereço completo ("Rua X, nº 10, Bairro Y, Município/UF"), omitindo as partes vazias.
+    /// </summary>
+    public static string? FormatarEndereco(string? logradouro, string? numero, string? bairro, string? municipioUf)
+    {
+        var partes = new List<string>();
+        if (!string.IsNullOrWhiteSpace(logradouro)) partes.Add(logradouro.Trim());
+        if (!string.IsNullOrWhiteSpace(numero)) partes.Add($"nº {numero.Trim()}");
+        if (!string.IsNullOrWhiteSpace(bairro)) partes.Add(bairro.Trim());
+        if (!string.IsNullOrWhiteSpace(municipioUf)) partes.Add(municipioUf.Trim());
+        return partes.Count == 0 ? null : string.Join(", ", partes);
     }
 
     public static string FormatarCpf(string? cpf)

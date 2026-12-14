@@ -1,5 +1,5 @@
 @page "/exumacoes"
-@attribute [Authorize]
+@attribute [Authorize(Policy = "PodeEditar")]
 @using MudBlazor
 @using Sakrus.Core.Entities
 @using Sakrus.Infrastructure.Data
@@ -116,14 +116,14 @@
 
     private async Task AbrirExecucao(GavetaPublica gaveta)
     {
-        // Regra de negócio: exumação só é permitida após 3 anos do sepultamento
+        /// Regra de negócio: exumação só é permitida após 5 anos do sepultamento (3 anos para crianças até 12 anos)
         if (gaveta.DataOcupacao.HasValue)
         {
-            var dataMinimaExumacao = gaveta.DataOcupacao.Value.ToLocalTime().AddYears(3);
-            if (DateTime.Now < dataMinimaExumacao)
+            var dataMinimaExumacao = Sakrus.Core.Helpers.RegrasDocumentos.DataLiberacaoExumacao(gaveta.DataOcupacao.Value, gaveta.Falecido?.Idade).Date;
+            if (DateTime.Today < dataMinimaExumacao)
             {
                 Snackbar.Add(
-                    $"Exumação não permitida. O prazo mínimo de 3 anos ainda não foi atingido. " +
+                    $"Exumação não permitida. O prazo mínimo (5 anos para adultos, 3 anos para crianças até 12 anos) ainda não foi atingido. " +
                     $"Data mínima: {dataMinimaExumacao:dd/MM/yyyy}.",
                     Severity.Warning,
                     config => { config.VisibleStateDuration = 6000; config.ShowCloseIcon = true; }

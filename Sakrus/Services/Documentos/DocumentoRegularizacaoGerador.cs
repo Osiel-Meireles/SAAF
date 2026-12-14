@@ -73,7 +73,7 @@ public class DocumentoRegularizacaoGerador : GeradorBase
                 ("Nome", protocolo.Responsavel?.Nome),
                 ("CPF", DadosComuns.FormatarCpf(protocolo.Responsavel?.CPF)),
                 ("RG", string.IsNullOrWhiteSpace(protocolo.Responsavel?.RG) ? null : protocolo.Responsavel.RG),
-                ("Endereço", string.IsNullOrWhiteSpace(protocolo.Responsavel?.Endereco) ? null : protocolo.Responsavel.Endereco),
+                ("Endereço", DadosComuns.FormatarEndereco(protocolo.Responsavel?.Endereco, protocolo.Responsavel?.Numero, protocolo.Responsavel?.Bairro, protocolo.Responsavel?.MunicipioUf)),
                 ("Telefone", string.IsNullOrWhiteSpace(protocolo.Responsavel?.Telefone) ? null : protocolo.Responsavel.Telefone));
 
             col.Secao("Dados do lote");

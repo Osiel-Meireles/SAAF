@@ -655,6 +655,9 @@ namespace Sakrus.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<int?>("IdadeInformada")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("JazigoId")
                         .HasColumnType("integer");
 
@@ -1628,6 +1631,9 @@ namespace Sakrus.Infrastructure.Migrations
 
                     b.Property<DateTime?>("BloqueadoAte")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("DeveTrocarSenha")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Email")
                         .IsRequired()

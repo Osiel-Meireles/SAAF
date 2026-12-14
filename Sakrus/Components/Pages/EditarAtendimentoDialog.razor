@@ -102,6 +102,13 @@
                     <MudItem xs="12" sm="6">
                         <MudDatePicker @bind-Date="dataFalecimento" Label="Data do Falecimento" />
                     </MudItem>
+                    @if (!atendimento.Falecido.DataNascimento.HasValue)
+                    {
+                        <MudItem xs="12" sm="6">
+                            <MudNumericField T="int?" Label="Idade (anos)" @bind-Value="atendimento.Falecido.IdadeInformada" Min="0" Max="150"
+                                             HelperText="Sem data de nascimento: até 12 anos, exumação em 3 anos" />
+                        </MudItem>
+                    }
 
                     @* --- INFORMAÇÕES DO ATENDIMENTO --- *@
                     <MudItem xs="12" Class="mt-4">

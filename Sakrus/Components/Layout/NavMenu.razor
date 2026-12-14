@@ -1,28 +1,36 @@
 <MudNavMenu>
     <MudNavLink Href="/agenda" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.CalendarMonth">Agenda</MudNavLink>
-    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Início</MudNavLink>
-    <MudNavLink Href="/novo-atendimento" Icon="@Icons.Material.Filled.AddCircle">Novo Atendimento</MudNavLink>
+    <AuthorizeView Policy="PodeEditar">
+        <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Início</MudNavLink>
+        <MudNavLink Href="/novo-atendimento" Icon="@Icons.Material.Filled.AddCircle">Novo Atendimento</MudNavLink>
+    </AuthorizeView>
 
     <MudNavGroup Title="Cadastros" Icon="@Icons.Material.Filled.AppRegistration" Expanded="true">
         <MudNavLink Href="/obitos" Icon="@Icons.Material.Filled.Person">Óbitos</MudNavLink>
         <MudNavLink Href="/responsaveis" Icon="@Icons.Material.Filled.People">Responsáveis</MudNavLink>
-        <MudNavLink Href="/capelas" Icon="@Icons.Material.Filled.Church">Capelas</MudNavLink>
+        <AuthorizeView Policy="PodeEditar">
+            <MudNavLink Href="/capelas" Icon="@Icons.Material.Filled.Church">Capelas</MudNavLink>
+        </AuthorizeView>
         <MudNavLink Href="/mapa" Icon="@Icons.Material.Filled.Map">Mapa do Cemitério</MudNavLink>
         <MudNavLink Href="/jazigos" Icon="@Icons.Material.Filled.AccountBalance">Jazigos</MudNavLink>
         <MudNavLink Href="/ossuarios" Icon="@Icons.Material.Filled.Inventory2">Ossuários</MudNavLink>
-        <MudNavLink Href="/funerarias" Icon="@Icons.Material.Filled.Store">Funerárias Parceiras</MudNavLink>
+        <AuthorizeView Policy="PodeEditar">
+            <MudNavLink Href="/funerarias" Icon="@Icons.Material.Filled.Store">Funerárias Parceiras</MudNavLink>
+        </AuthorizeView>
     </MudNavGroup>
 
-    <MudNavGroup Title="Operacional" Icon="@Icons.Material.Filled.SettingsAccessibility" Expanded="true">
-        <MudNavLink Href="/protocolos" Icon="@Icons.Material.Filled.FolderShared">Protocolos</MudNavLink>
-        <MudNavLink Href="/historico-exumacoes" Icon="@Icons.Material.Filled.History">Histórico de Exumações</MudNavLink>
-        <MudNavLink Href="/estoque" Icon="@Icons.Material.Filled.Inventory">Almoxarifado / Estoque</MudNavLink>
-    </MudNavGroup>
+    <AuthorizeView Policy="PodeEditar">
+        <MudNavGroup Title="Operacional" Icon="@Icons.Material.Filled.SettingsAccessibility" Expanded="true">
+            <MudNavLink Href="/protocolos" Icon="@Icons.Material.Filled.FolderShared">Protocolos</MudNavLink>
+            <MudNavLink Href="/historico-exumacoes" Icon="@Icons.Material.Filled.History">Histórico de Exumações</MudNavLink>
+            <MudNavLink Href="/estoque" Icon="@Icons.Material.Filled.Inventory">Almoxarifado / Estoque</MudNavLink>
+        </MudNavGroup>
 
-    <MudNavGroup Title="Gerencial" Icon="@Icons.Material.Filled.Assessment" Expanded="true">
-        <MudNavLink Href="/dashboards" Icon="@Icons.Material.Filled.DashboardCustomize">Dashboards</MudNavLink>
-        <MudNavLink Href="/relatorios" Icon="@Icons.Material.Filled.PictureAsPdf">Relatórios</MudNavLink>
-    </MudNavGroup>
+        <MudNavGroup Title="Gerencial" Icon="@Icons.Material.Filled.Assessment" Expanded="true">
+            <MudNavLink Href="/dashboards" Icon="@Icons.Material.Filled.DashboardCustomize">Dashboards</MudNavLink>
+            <MudNavLink Href="/relatorios" Icon="@Icons.Material.Filled.PictureAsPdf">Relatórios</MudNavLink>
+        </MudNavGroup>
+    </AuthorizeView>
 
     <MudNavLink Href="/guia" Icon="@Icons.Material.Filled.MenuBook">Guia do Usuário</MudNavLink>
 

@@ -130,20 +130,71 @@ public class GavetaServiceTests
     }
 
     [Fact]
-    public void PodeReutilizar_FalsoEmQuatroAnos_VerdadeiroEmCincoAnos()
+    public void PrazoExumacao_Adulto_VenceEmCincoAnos()
     {
-        var dataSepultamento = DateTime.UtcNow.AddYears(-5);
+        var dataSepultamento = new DateTime(2020, 3, 10);
         var gaveta = new Gaveta
         {
             Id = 1,
             JazigoId = 1,
             Numero = "1",
             FalecidoId = 10,
+            Falecido = new Falecido { Id = 10, DataNascimento = new DateTime(1950, 1, 1), DataFalecimento = new DateTime(2020, 3, 8) },
             DataSepultamento = dataSepultamento
         };
 
-        Assert.False(RegrasGaveta.PodeReutilizar(gaveta, dataSepultamento.AddYears(4)));
-        Assert.True(RegrasGaveta.PodeReutilizar(gaveta, dataSepultamento.AddYears(5)));
+        Assert.False(RegrasGaveta.PrazoExumacaoVencido(gaveta, dataSepultamento.AddYears(4)));
+        Assert.True(RegrasGaveta.PrazoExumacaoVencido(gaveta, dataSepultamento.AddYears(5)));
+    }
+
+    [Fact]
+    public void PrazoExumacao_CriancaAteDozeAnos_VenceEmTresAnos()
+    {
+        var dataSepultamento = new DateTime(2020, 3, 10);
+        var gaveta = new Gaveta
+        {
+            Id = 1,
+            JazigoId = 1,
+            Numero = "1",
+            FalecidoId = 10,
+            Falecido = new Falecido { Id = 10, DataNascimento = new DateTime(2010, 1, 1), DataFalecimento = new DateTime(2020, 3, 8) },
+            DataSepultamento = dataSepultamento
+        };
+
+        Assert.False(RegrasGaveta.PrazoExumacaoVencido(gaveta, dataSepultamento.AddYears(2)));
+        Assert.True(RegrasGaveta.PrazoExumacaoVencido(gaveta, dataSepultamento.AddYears(3)));
+    }
+
+    [Fact]
+    public void PrazoExumacao_UsaIdadeInformadaSemDataNascimento()
+    {
+        var gaveta = new Gaveta
+        {
+            Numero = "1",
+            FalecidoId = 10,
+            Falecido = new Falecido { Id = 10, IdadeInformada = 8, DataFalecimento = new DateTime(2020, 3, 8) },
+            DataSepultamento = new DateTime(2020, 3, 10)
+        };
+
+        Assert.Equal(new DateTime(2023, 3, 10), RegrasGaveta.DataLiberacao(gaveta));
+    }
+
+    [Fact]
+    public void GavetaOcupada_ComPrazoVencido_ContinuaIndisponivelAteExumacao()
+    {
+        var jazigo = new Jazigo { Id = 1 };
+        var gaveta = new Gaveta
+        {
+            Numero = "1",
+            FalecidoId = 10,
+            DataSepultamento = new DateTime(2010, 1, 1)
+        };
+        jazigo.Gavetas.Add(gaveta);
+
+        Assert.True(RegrasGaveta.PrazoExumacaoVencido(gaveta, new DateTime(2026, 1, 1)));
+        Assert.False(RegrasGaveta.EstaDisponivel(gaveta));
+        Assert.True(RegrasGaveta.RecalcularOcupacao(jazigo));
+        Assert.Contains("registre a exumação", RegrasGaveta.MensagemGavetaOcupada(gaveta, new DateTime(2026, 1, 1)));
     }
 
     [Fact]

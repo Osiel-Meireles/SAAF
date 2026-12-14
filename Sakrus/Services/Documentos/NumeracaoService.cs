@@ -46,7 +46,7 @@ public class NumeracaoService : INumeracaoService
                     EntidadeId = entidadeId,
                     Ano = ano,
                     Sequencia = sequencia,
-                    Numero = RegrasDocumentos.FormatarNumeroAnual(sequencia, ano),
+                    Numero = RegrasDocumentos.FormatarNumeroAnual(sequencia, ano, RegrasDocumentos.DigitosNumeracao(chave)),
                     CriadoEm = _timeProvider.GetUtcNow().UtcDateTime
                 };
 

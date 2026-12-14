@@ -19,6 +19,15 @@
         }
         else
         {
+            <div class="d-flex flex-wrap gap-3 mb-3 align-center">
+                @foreach (var (texto, cor) in LegendaJazigos)
+                {
+                    <div class="d-flex align-center gap-1">
+                        <span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:@cor;"></span>
+                        <MudText Typo="Typo.caption">@texto</MudText>
+                    </div>
+                }
+            </div>
             <MudTabs Elevation="1" Rounded="true" Outlined="true" Position="Position.Top">
                 @foreach (var quadra in quadrasJazigo)
                 {
@@ -34,17 +43,12 @@
                                     <div class="d-flex flex-wrap gap-1">
                                         @foreach (var lote in alaGroup.Value)
                                         {
-                                            var cor = lote.Ocupado ? Color.Error : Color.Success;
-                                            var icone = lote.Ocupado ? Icons.Material.Filled.Person : Icons.Material.Filled.PersonOutline;
-                                            
-                                            // Tooltip logic
-                                            string tooltip = lote.Ocupado 
-                                                ? $"Lote {lote.NumeroLote} - Ocupado" 
-                                                : $"Lote {lote.NumeroLote} - Livre";
+                                            var situacao = SituacaoLote(lote);
+                                            string tooltip = $"Lote {lote.NumeroLote} - {situacao.Texto}";
                                             
                                             <MudTooltip Text="@tooltip">
                                                 <MudPaper Class="d-flex flex-column align-center justify-center cursor-pointer map-box"
-                                                          Style="@($"background-color: {GetColor(cor)}; color: white;")"
+                                                          Style="@($"background-color: {situacao.Cor}; color: white;")"
                                                           Elevation="2"
                                                           @onclick="@(() => AbrirJazigo(lote))">
                                                     <MudText Typo="Typo.caption" Class="font-weight-bold">@lote.NumeroLote</MudText>
@@ -182,6 +186,41 @@
     private List<string> quadrasOssuario = new();
     private Dictionary<string, Dictionary<string, List<Ossuario>>> ossuariosAgrupados = new();
 
+    private const string CorLivre = "#4caf50";
+    private const string CorParcial = "#ef5350";
+    private const string CorOcupado = "#b71c1c";
+    private const string CorPrazoVencido = "#ff9800";
+
+    private static readonly (string Texto, string Cor)[] LegendaJazigos =
+    {
+        ("Livre", CorLivre),
+        ("Parcialmente ocupado", CorParcial),
+        ("Ocupado", CorOcupado),
+        ("Prazo de exumação vencido", CorPrazoVencido)
+    };
+
+    /// <summary>
+    /// Situação do lote no mapa. O prazo de exumação vencido tem destaque próprio, mas a gaveta
+    /// continua ocupada até o registro da exumação.
+    /// </summary>
+    private static (string Texto, string Cor) SituacaoLote(Jazigo lote)
+    {
+        if (lote.Gavetas.Count == 0)
+            return lote.Ocupado ? ("Ocupado", CorOcupado) : ("Livre", CorLivre);
+
+        var agora = DateTime.UtcNow;
+        var ocupadas = lote.Gavetas.Count(Sakrus.Core.Helpers.RegrasGaveta.EstaOcupada);
+        var vencidas = lote.Gavetas.Count(g => Sakrus.Core.Helpers.RegrasGaveta.PrazoExumacaoVencido(g, agora));
+
+        if (vencidas > 0)
+            return ($"{ocupadas} de {lote.Gavetas.Count} gavetas ocupadas — {vencidas} com prazo de exumação vencido", CorPrazoVencido);
+        if (ocupadas == 0)
+            return ("Livre", CorLivre);
+        if (ocupadas == lote.Gavetas.Count)
+            return ("Ocupado", CorOcupado);
+        return ($"Parcialmente ocupado ({ocupadas} de {lote.Gavetas.Count} gavetas)", CorParcial);
+    }
+
     protected override async Task OnInitializedAsync()
     {
         await Permissao.CarregarAsync();
@@ -196,6 +235,7 @@
         // Load Jazigos - Não exibir os pais que já foram desmembrados!
         var todosJazigos = await DbContext.Jazigos
             .Include(j => j.Falecidos)
+            .Include(j => j.Gavetas).ThenInclude(g => g.Falecido)
             .Where(j => !DbContext.Jazigos.Any(filho => filho.JazigoPaiId == j.Id))
             .OrderBy(j => j.NumeroLote)
             .ToListAsync();
@@ -295,8 +335,9 @@
     private async Task AbrirOssuario(Ossuario ossuario)
     {
         var parameters = new DialogParameters { ["OssuarioId"] = ossuario.Id };
-        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
-        var dialog = await DialogService.ShowAsync<OssuarioDialog>($"Gerenciar Ossuário", parameters, options);
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        // OssuarioDialog é o formulário de edição (recebe a entidade); a partir do mapa abrimos os detalhes.
+        var dialog = await DialogService.ShowAsync<OssuarioDetalhesDialog>("Detalhes do Ossuário", parameters, options);
         var result = await dialog.Result;
         
         if (!result.Canceled)

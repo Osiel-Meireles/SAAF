@@ -1,5 +1,5 @@
 @page "/historico-exumacoes"
-@attribute [Authorize]
+@attribute [Authorize(Policy = "PodeEditar")]
 @using MudBlazor
 @using Sakrus.Core.Entities
 @using Sakrus.Infrastructure.Data

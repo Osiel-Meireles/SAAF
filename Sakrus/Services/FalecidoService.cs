@@ -51,33 +51,11 @@ namespace Sakrus.Services
                     if (gaveta == null)
                         throw new InvalidOperationException("Gaveta especificada não encontrada.");
 
-                    if (RegrasGaveta.EstaOcupada(gaveta) && !RegrasGaveta.PodeReutilizar(gaveta, DateTime.UtcNow))
+                    // Gaveta ocupada só recebe novo sepultamento após o registro da exumação.
+                    if (RegrasGaveta.EstaOcupada(gaveta))
                     {
-                        var liberacao = RegrasGaveta.DataLiberacao(gaveta);
-                        throw new InvalidOperationException($"A gaveta {gaveta.Numero} está ocupada e só poderá ser reutilizada a partir de {liberacao:dd/MM/yyyy}.");
-                    }
-
-                    if (RegrasGaveta.EstaOcupada(gaveta) && gaveta.FalecidoId.HasValue)
-                    {
-                        var anterior = await _context.Falecidos
-                            .FirstOrDefaultAsync(f => f.Id == gaveta.FalecidoId.Value);
-
-                        if (anterior != null)
-                        {
-                            anterior.Status = StatusFalecido.Exumado;
-                            _context.Falecidos.Update(anterior);
-
-                            _context.ExumacoesRegistros.Add(new ExumacaoRegistro
-                            {
-                                FalecidoId = anterior.Id,
-                                JazigoId = jazigo.Id,
-                                DataAutorizacao = DateTime.UtcNow,
-                                DataExecucao = DateTime.UtcNow,
-                                HorarioExecucao = DateTime.UtcNow.TimeOfDay,
-                                Executor = ExecutorExumacao.CemiterioMunicipal,
-                                Observacoes = "Redução na mesma gaveta"
-                            });
-                        }
+                        await _context.Entry(gaveta).Reference(g => g.Falecido).LoadAsync();
+                        throw new InvalidOperationException(RegrasGaveta.MensagemGavetaOcupada(gaveta, DateTime.UtcNow));
                     }
                 }
                 else
@@ -106,7 +84,7 @@ namespace Sakrus.Services
                     _context.Gavetas.Update(gaveta);
                 }
 
-                jazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(jazigo, DateTime.UtcNow);
+                jazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(jazigo);
                 _context.Jazigos.Update(jazigo);
 
                 await _context.SaveChangesAsync();

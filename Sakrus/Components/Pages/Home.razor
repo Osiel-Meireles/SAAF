@@ -5,6 +5,7 @@
 @using Microsoft.EntityFrameworkCore
 @using System.Globalization
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager Navigation
 @implements IDisposable
 <PageTitle>Dashboard — Sakrus</PageTitle>
 
@@ -303,7 +304,14 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        DbContext = DbFactory.CreateDbContext();
+        // Visitante (Visualizador) não acessa o painel inicial: segue direto para o mapa.
+        await Permissao.CarregarAsync();
+        if (!Permissao.PodeEditar)
+        {
+            Navigation.NavigateTo("/mapa");
+            return;
+        }
+
         await CarregarDados();
     }
 
@@ -312,6 +320,11 @@ else
         _carregando = true;
         StateHasChanged();
 
+        // Contexto novo a cada carga: reaproveitar o mesmo DbContext devolvia entidades já
+        // rastreadas (identity map) e o painel não refletia as alterações ao clicar em "Atualizar".
+        DbContext?.Dispose();
+        DbContext = DbFactory.CreateDbContext();
+
         var agora = DateTime.UtcNow;
         _mesAtual = agora.ToString("MMMM/yyyy", new CultureInfo("pt-BR")).ToUpper();
 
@@ -319,7 +332,7 @@ else
         var fimMes    = inicioMes.AddMonths(1);
 
         // ── Capelas ───────────────────────────────────────────
-        _capelas       = await DbContext.Capelas.OrderBy(c => c.Nome).ToListAsync();
+        _capelas       = await DbContext.Capelas.AsNoTracking().OrderBy(c => c.Nome).ToListAsync();
         _totalCapelas  = _capelas.Count;
         _capelasOcupadas = _capelas.Count(c => c.Status == "Ocupada");
 
@@ -339,7 +352,8 @@ else
                           && g.DataPrevisaoExumacao.Value < agora);
 
         // ── Jazigos livres ────────────────────────────────────
-        _jazigosLivres = await DbContext.Jazigos.CountAsync(j => !j.Ocupado);
+        // Livre = nenhum sepultado (jazigo parcialmente ocupado não é contado como livre).
+        _jazigosLivres = await DbContext.Jazigos.CountAsync(j => !j.Ocupado && !j.Gavetas.Any(g => g.FalecidoId != null));
 
         // ── Receita do mês: soma itens de atendimentos do mês ─
         var idsAtendimentosMes = DbContext.Atendimentos

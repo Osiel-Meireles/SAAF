@@ -79,7 +79,7 @@ else
 
             <MudItem xs="12" sm="4">
                 <MudNumericField @bind-Value="_config.TaxaManutencaoBase"
-                                 Label="Taxa de Manutenção Base (R$)"
+                                 Label="Taxa de Manutenção Base (R$/m²)"
                                  Variant="Variant.Outlined"
                                  Format="N2"
                                  Min="0m"
@@ -137,7 +137,7 @@ else
                     <MudText Typo="Typo.h6">Manutenção por tipo de jazigo</MudText>
                 </div>
                 <MudText Typo="Typo.body2" Class="mb-4" Style="color:var(--mud-palette-text-secondary);">
-                    Valor anual cobrado em cada exercício em aberto na folha financeira. Sem juros ou multa.
+                    Valor anual por m², multiplicado pela área do lote em cada exercício em aberto (últimos 6 anos). Sem juros ou multa.
                 </MudText>
             </MudItem>
 
@@ -145,7 +145,7 @@ else
             {
                 <MudItem xs="12" sm="6" md="4">
                     <MudNumericField @bind-Value="modelo.ValorManutencaoAnual"
-                                     Label="@($"{modelo.Nome} (R$/ano)")"
+                                     Label="@($"{modelo.Nome} (R$/m² por ano)")"
                                      Variant="Variant.Outlined"
                                      Format="N2"
                                      Min="0m"

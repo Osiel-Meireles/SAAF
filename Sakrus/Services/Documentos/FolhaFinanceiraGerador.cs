@@ -57,18 +57,19 @@ public class FolhaFinanceiraGerador : GeradorBase
             .ToList();
 
         var cultura = new System.Globalization.CultureInfo("pt-BR");
-        var mesBase = cultura.TextInfo.ToUpper(dataBase.ToString("MMMM", cultura));
+        // Vencimento anual: mês do primeiro sepultamento; sem sepultamento (gaveta reservada), mês da aquisição.
+        var dataVencimento = await FinanceiroJazigoComum.ResolverDataVencimentoAsync(db, jazigo, dataBase);
+        var mesBase = cultura.TextInfo.ToUpper(dataVencimento.ToString("MMMM", cultura));
 
         return Pdf(ctx, "FOLHA DE ROSTO FINANCEIRA", col =>
         {
-            col.Secao("Nome do Concessionário(a)");
-            col.Item().PaddingTop(3).Text(Tr(concessionario.Nome) ?? "—").Bold();
+            col.Secao("Concessionário(a)");
+            col.Item().PaddingTop(2).Text(Tr(concessionario.Nome) ?? "—").Bold();
             col.Campos(
                 ("CPF", concessionario.Cpf),
-                ("RG", concessionario.Rg),
-                ("Órgão emissor", concessionario.OrgaoEmissor),
-                ("Telefone", concessionario.Telefone),
-                ("Endereço", concessionario.Endereco));
+                ("RG", string.Join(" — ", new[] { concessionario.Rg, concessionario.OrgaoEmissor }.Where(v => !string.IsNullOrWhiteSpace(v)))),
+                ("Telefone", concessionario.Telefone));
+            col.Campos(("Endereço", concessionario.EnderecoCompleto));
 
             col.Secao("IDENTIFICAÇÃO E LOCALIZAÇÃO DO LOTE CEMITERIAL");
             col.Campos(
@@ -106,15 +107,16 @@ public class FolhaFinanceiraGerador : GeradorBase
                     l.DataPagamento.HasValue ? DadosComuns.FormatarData(l.DataPagamento) : ""
                 }));
 
-            col.Item().PaddingTop(4).Text($"DATA BASE PARA VENCIMENTO: {mesBase}").Bold();
+            col.Item().PaddingTop(3).Text($"MÊS DE VENCIMENTO DA MANUTENÇÃO: {mesBase}").Bold();
 
-            col.Secao("TAXA ANUAL MANUTENÇÃO");
+            col.Secao($"TAXA ANUAL DE MANUTENÇÃO (ÚLTIMOS {RegrasDocumentos.ExerciciosManutencaoCobrados} EXERCÍCIOS)");
             col.Tabela(
-                new[] { "Ano", "Valor unitário", "Valor manutenção", "Valor pago", "Nº documento", "Data pagamento" },
+                new[] { "Ano", "Valor m²", "Área", "Valor manutenção", "Valor pago", "Nº documento", "Data pagamento" },
                 manutencoes.Select(l => (IReadOnlyList<string>)new[]
                 {
                     l.Exercicio.ToString(),
                     DadosComuns.FormatarMoeda(l.ValorM2),
+                    DadosComuns.FormatarArea(l.AreaM2),
                     DadosComuns.FormatarMoeda(l.ValorDevido),
                     l.ValorPago > 0m ? DadosComuns.FormatarMoeda(l.ValorPago) : "",
                     l.Documento ?? "",
@@ -130,7 +132,7 @@ public class FolhaFinanceiraGerador : GeradorBase
                 ("Total devido", DadosComuns.FormatarMoeda(totalDevido)),
                 ("Total pago", DadosComuns.FormatarMoeda(totalPago)),
                 ("Saldo em aberto", DadosComuns.FormatarMoeda(totalSaldo)),
-                ("Exercícios em aberto", manutencoes.Where(l => l.EmAberto).Select(l => l.Exercicio.ToString()).DefaultIfEmpty("—").Aggregate((a, b) => $"{a}, {b}")));
+                ("Exercícios em aberto", string.Join(", ", manutencoes.Where(l => l.EmAberto).Select(l => l.Exercicio.ToString())) is { Length: > 0 } abertos ? abertos : "—"));
 
             col.Secao("Falecido(s)");
             col.Tabela(
@@ -145,7 +147,7 @@ public class FolhaFinanceiraGerador : GeradorBase
                         jazigo.NumeroLote ?? "",
                         g.Numero.ToString().PadLeft(2, '0'),
                         DadosComuns.FormatarData(g.Falecido.DataFalecimento),
-                        DadosComuns.FormatarData(RegrasDocumentos.DataLiberacaoExumacao(g.DataSepultamento ?? g.Falecido.DataFalecimento))
+                        DadosComuns.FormatarData(RegrasDocumentos.DataLiberacaoExumacao(g.DataSepultamento ?? g.Falecido.DataFalecimento, g.Falecido.Idade))
                     }));
 
             col.LocalEData(ctx);

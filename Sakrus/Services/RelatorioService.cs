@@ -300,9 +300,15 @@ public partial class RelatorioService
         var sepultados          = await context.Falecidos.AsNoTracking().CountAsync(f => f.Status == StatusFalecido.Sepultado);
         var exumados            = await context.Falecidos.AsNoTracking().CountAsync(f => f.Status == StatusFalecido.Exumado);
         var totalJazigos        = await context.Jazigos.AsNoTracking().CountAsync();
-        var jazigosOcupados     = await context.Jazigos.AsNoTracking().CountAsync(j => j.Ocupado);
-        var totalGavetas        = await context.GavetasPublicas.AsNoTracking().CountAsync();
-        var gavetasOcupadas     = await context.GavetasPublicas.AsNoTracking().CountAsync(g => g.Ocupada);
+        // Jazigo em uso = com ao menos um sepultado (gaveta ocupada) ou marcado como ocupado (jazigo sem gavetas).
+        var jazigosOcupados     = await context.Jazigos.AsNoTracking()
+            .CountAsync(j => j.Ocupado || j.Gavetas.Any(g => g.FalecidoId != null));
+        // Gavetas = públicas + gavetas dos jazigos particulares (antes só as públicas eram contadas,
+        // e sepultamentos em jazigo não apareciam no gráfico).
+        var totalGavetas        = await context.GavetasPublicas.AsNoTracking().CountAsync()
+                                + await context.Gavetas.AsNoTracking().CountAsync();
+        var gavetasOcupadas     = await context.GavetasPublicas.AsNoTracking().CountAsync(g => g.Ocupada)
+                                + await context.Gavetas.AsNoTracking().CountAsync(g => g.FalecidoId != null);
 
         return new DashboardKpis(
             totalAtendimentos, aguardando, sepultados, exumados,
@@ -358,4 +364,4 @@ public record DashboardKpis(
     int JazigosOcupados,
     int TotalGavetas,
     int GavetasOcupadas
-);
+);

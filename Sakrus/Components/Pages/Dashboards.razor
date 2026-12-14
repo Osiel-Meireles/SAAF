@@ -1,5 +1,5 @@
 @page "/dashboards"
-@attribute [Authorize]
+@attribute [Authorize(Policy = "PodeEditar")]
 @using Sakrus.Services
 @using Sakrus.Infrastructure.Data
 @using Microsoft.EntityFrameworkCore
@@ -11,9 +11,13 @@
 
 <div class="d-flex align-center justify-space-between mb-4">
     <MudText Typo="Typo.h4">Dashboards Gerenciais</MudText>
-    <MudText Typo="Typo.caption" Color="Color.Secondary">
-        Atualizado em @DateTime.Now.ToString("dd/MM/yyyy HH:mm")
-    </MudText>
+    <div class="d-flex align-center gap-2">
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            Atualizado em @atualizadoEm.ToString("dd/MM/yyyy HH:mm")
+        </MudText>
+        <MudIconButton Icon="@Icons.Material.Filled.Refresh" Title="Atualizar" Size="Size.Small"
+                       Disabled="@isLoading" OnClick="CarregarAsync" />
+    </div>
 </div>
 
 @if (isLoading)
@@ -116,7 +120,7 @@ else
                     <MudItem xs="6">
                         <MudPaper Class="pa-2 text-center" Outlined="true">
                             <MudText Typo="Typo.h6">@kpis.JazigosOcupados / @kpis.TotalJazigos</MudText>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">Jazigos Ocupados</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Jazigos com Sepultados</MudText>
                             <MudProgressLinear Color="Color.Primary" Rounded="true" Size="Size.Small"
                                               Value="@JazigosPct" Class="mt-1" />
                         </MudPaper>
@@ -124,7 +128,7 @@ else
                     <MudItem xs="6">
                         <MudPaper Class="pa-2 text-center" Outlined="true">
                             <MudText Typo="Typo.h6">@kpis.GavetasOcupadas / @kpis.TotalGavetas</MudText>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">Gavetas Ocupadas</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Gavetas Ocupadas (públicas e de jazigos)</MudText>
                             <MudProgressLinear Color="Color.Warning" Rounded="true" Size="Size.Small"
                                               Value="@GavetasPct" Class="mt-1" />
                         </MudPaper>
@@ -134,7 +138,7 @@ else
                 @if (ocupacaoSeries.Any(s => s.Data.Sum() > 0))
                 {
                     <div class="d-flex justify-center">
-                        <MudChart T="double"
+                        <MudChart T="double" @key="versaoDados"
                                   ChartType="ChartType.Donut"
                                   ChartSeries="@ocupacaoSeries"
                                   ChartLabels="@ocupacaoLabels"
@@ -157,7 +161,7 @@ else
                 </MudText>
                 @if (causasSeries.Any() && causasSeries[0].Data.Any(v => v > 0))
                 {
-                    <MudChart T="double"
+                    <MudChart T="double" @key="versaoDados"
                               ChartType="ChartType.Bar"
                               ChartSeries="@causasSeries"
                               ChartLabels="@causasLabels"
@@ -186,7 +190,7 @@ else
                 </MudText>
                 @if (mensalSeries.Any())
                 {
-                    <MudChart T="double"
+                    <MudChart T="double" @key="versaoDados"
                               ChartType="ChartType.Line"
                               ChartSeries="@mensalSeries"
                               ChartLabels="@mensalLabels"
@@ -212,6 +216,9 @@ else
     }
 
     private bool isLoading = true;
+    private DateTime atualizadoEm = DateTime.Now;
+    // Muda a cada carga para recriar os gráficos com os novos dados.
+    private int versaoDados;
     private DashboardKpis? kpis;
     private string? erroMsg;
 
@@ -236,7 +243,13 @@ else
     protected override async Task OnInitializedAsync()
     {
         DbContext = DbFactory.CreateDbContext();
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
         isLoading = true;
+        erroMsg = null;
 
         try
         {
@@ -244,10 +257,10 @@ else
             kpis = await RelatorioService.GetKpisAsync();
 
             // 2. Ocupação (Donut) — cada ChartSeries = um segmento
-            ocupacaoLabels = ["Jazigos Ocupados", "Jazigos Livres", "Gavetas Ocupadas", "Gavetas Livres"];
+            ocupacaoLabels = ["Jazigos com Sepultados", "Jazigos Livres", "Gavetas Ocupadas", "Gavetas Livres"];
             ocupacaoSeries = new List<ChartSeries<double>>
             {
-                new() { Name = "Jazigos Ocupados",  Data = new double[] { (double)kpis.JazigosOcupados } },
+                new() { Name = "Jazigos com Sepultados",  Data = new double[] { (double)kpis.JazigosOcupados } },
                 new() { Name = "Jazigos Livres",    Data = new double[] { (double)(kpis.TotalJazigos - kpis.JazigosOcupados) } },
                 new() { Name = "Gavetas Ocupadas",  Data = new double[] { (double)kpis.GavetasOcupadas } },
                 new() { Name = "Gavetas Livres",    Data = new double[] { (double)(kpis.TotalGavetas - kpis.GavetasOcupadas) } }
@@ -279,6 +292,8 @@ else
         }
         finally
         {
+            atualizadoEm = DateTime.Now;
+            versaoDados++;
             isLoading = false;
             StateHasChanged(); // Força re-render mesmo se exceção propagou
         }

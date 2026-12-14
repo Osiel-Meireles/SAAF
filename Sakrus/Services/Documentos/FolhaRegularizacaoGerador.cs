@@ -22,10 +22,9 @@ public class FolhaRegularizacaoGerador : GeradorBase
 
     public override IReadOnlyList<CampoDefinicao> Campos => new[]
     {
-        new CampoDefinicao("gavetaRelacionada", "Gaveta relacionada", TipoCampo.Selecao, FonteOpcoes: "gavetasJazigo",
-            Ajuda: "Opcional. Gavetas cadastradas neste jazigo."),
-        new CampoDefinicao("dataBase", "Data-base (sepultamento ou compra do jazigo)", TipoCampo.Data,
-            Ajuda: "Define o primeiro exercício a ser considerado. Em branco, usa a aquisição do titular."),
+        // Documento do lote como um todo (não há seleção de gaveta).
+        new CampoDefinicao("dataBase", "Data-base (compra do jazigo)", TipoCampo.Data,
+            Ajuda: "Ano da concessão. Em branco, usa a aquisição do titular. A manutenção considera apenas os últimos 6 exercícios."),
         new CampoDefinicao("parcelas", "Número de parcelas da concessão", TipoCampo.Numero,
             Ajuda: "Em branco, o sistema usa a quantidade máxima permitida (até 12 parcelas, mínimo R$ 100,00 por parcela).")
     };
@@ -77,10 +76,10 @@ public class FolhaRegularizacaoGerador : GeradorBase
                 ("CPF", concessionario.Cpf),
                 ("RG", concessionario.Rg),
                 ("Órgão emissor", concessionario.OrgaoEmissor),
-                ("Endereço", concessionario.Endereco),
+                ("Endereço", concessionario.EnderecoCompleto),
                 ("Telefone", concessionario.Telefone));
 
-            FinanceiroJazigoComum.RenderIdentificacaoLote(col, jazigo, Tr(ctx.Campos.Get("gavetaRelacionada")));
+            FinanceiroJazigoComum.RenderIdentificacaoLote(col, jazigo, null);
 
             col.Secao("A — Taxa de Concessão");
             col.Campos(
@@ -88,21 +87,12 @@ public class FolhaRegularizacaoGerador : GeradorBase
                 ("Valor do m² da concessão", DadosComuns.FormatarMoeda(valorM2Concessao)),
                 ("Taxa de concessão (A)", DadosComuns.FormatarMoeda(taxaConcessao)));
 
+            // Apenas o resumo do parcelamento (sem a lista de cada parcela).
             col.Secao("Parcelamento da Taxa de Concessão");
             col.Campos(
-                ("Valor da concessão", DadosComuns.FormatarMoeda(taxaConcessao)),
-                ("Máximo de parcelas permitido", maxParcelas > 0 ? maxParcelas.ToString() : "—"),
-                ("Parcelas adotadas", parcelas > 0 ? parcelas.ToString() : "—"),
-                ("Valor aproximado por parcela", parcelamento.Count > 0 ? DadosComuns.FormatarMoeda(parcelamento[0].Valor) : "—"));
-
-            if (parcelamento.Count > 1)
-            {
-                col.Tabela(
-                    new[] { "Parcela", "Valor" },
-                    parcelamento.Select(p => (IReadOnlyList<string>)new[] { p.Numero.ToString(), DadosComuns.FormatarMoeda(p.Valor) }));
-            }
-
-            col.Paragrafo($"Regra aplicada: maior número de parcelas possível sem ultrapassar {RegrasDocumentos.MaxParcelas} e sem que qualquer parcela fique abaixo de {DadosComuns.FormatarMoeda(RegrasDocumentos.ParcelaMinima)}.");
+                ("Máximo de parcelas", parcelas > 0 ? parcelas.ToString() : "—"),
+                ("Valor de cada parcela", DescreverParcelamento(parcelamento)));
+            col.Paragrafo($"Até {RegrasDocumentos.MaxParcelas} parcelas, nenhuma inferior a {DadosComuns.FormatarMoeda(RegrasDocumentos.ParcelaMinima)}.");
 
             col.Secao("B — Taxas anuais de manutenção em aberto");
             if (manutencoes.Count == 0)
@@ -112,7 +102,7 @@ public class FolhaRegularizacaoGerador : GeradorBase
             else
             {
                 col.Tabela(
-                    new[] { "Ano", "Área do lote", "Valor da manutenção", "Valor devido" },
+                    new[] { "Ano", "Área do lote", "Valor m²", "Valor devido" },
                     manutencoes.Select(l => (IReadOnlyList<string>)new[]
                     {
                         l.Exercicio.ToString(),
@@ -136,12 +126,29 @@ public class FolhaRegularizacaoGerador : GeradorBase
                 });
             });
 
-            col.Paragrafo("A taxa de manutenção de cada exercício em aberto usa o valor vigente do tipo de jazigo, sem juros ou multa. Exercícios já quitados preservam o valor registrado no pagamento.");
+            col.Paragrafo($"Manutenção: valor vigente do m² × área do lote, apenas nos últimos {RegrasDocumentos.ExerciciosManutencaoCobrados} exercícios, sem juros ou multa. Exercícios quitados preservam o valor pago.");
 
             col.LocalEData(ctx);
             col.BlocoAssinaturas("Assinatura do Responsável (Concessionário)", "Assinatura da CAAFE");
             col.AssinaturaCoordenacao(ctx);
         });
+    }
+
+    /// <summary>
+    /// Ex.: "12 × R$ 150,00" ou, quando a última parcela difere pelo arredondamento,
+    /// "12 × R$ 150,00 (última de R$ 150,04)".
+    /// </summary>
+    private static string DescreverParcelamento(IReadOnlyList<ParcelaSimulada> parcelamento)
+    {
+        if (parcelamento.Count == 0)
+            return "—";
+
+        var primeira = parcelamento[0].Valor;
+        var ultima = parcelamento[^1].Valor;
+        var texto = $"{parcelamento.Count} × {DadosComuns.FormatarMoeda(primeira)}";
+        return ultima != primeira
+            ? $"{texto} (última de {DadosComuns.FormatarMoeda(ultima)})"
+            : texto;
     }
 
     private static string? Tr(string? valor)

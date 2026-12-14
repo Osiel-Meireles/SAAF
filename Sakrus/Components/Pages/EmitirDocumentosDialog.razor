@@ -44,6 +44,17 @@
                     }
                     else
                     {
+                        @if (jazigosResponsavel.Count > 0)
+                        {
+                            <MudSelect T="int?" Label="Jazigo do responsável (documentos do jazigo)" Class="mb-3"
+                                       Value="@jazigoSelecionadoId" ValueChanged="@((int? v) => OnJazigoSelecionadoChanged(v))"
+                                       HelperText="Documentos de jazigo são emitidos para o jazigo selecionado.">
+                                @foreach (var j in jazigosResponsavel)
+                                {
+                                    <MudSelectItem T="int?" Value="@j.Id">@j.Descricao</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
                         <MudText Typo="Typo.subtitle2" Class="mb-2">Selecione um ou mais documentos para emitir:</MudText>
                         <MudGrid>
                             @foreach (var tipo in tipos)
@@ -123,14 +134,17 @@
                             <MudText Typo="Typo.subtitle1" Class="mb-2">Medidas do lote</MudText>
                             <MudGrid>
                                 <MudItem xs="12" sm="4">
-                                    <MudNumericField T="decimal?" Label="Largura (m)" Format="0.##" Min="0" Step="0.1m" @bind-Value="largura" />
+                                    <MudNumericField T="decimal?" Label="Largura (m)" Format="0.##" Min="0" Step="0.1m" @bind-Value="largura" ReadOnly="@(!Permissao.PodeEditar)" />
                                 </MudItem>
                                 <MudItem xs="12" sm="4">
-                                    <MudNumericField T="decimal?" Label="Comprimento (m)" Format="0.##" Min="0" Step="0.1m" @bind-Value="comprimento" />
+                                    <MudNumericField T="decimal?" Label="Comprimento (m)" Format="0.##" Min="0" Step="0.1m" @bind-Value="comprimento" ReadOnly="@(!Permissao.PodeEditar)" />
                                 </MudItem>
                                 <MudItem xs="12" sm="4" Class="d-flex align-center">
                                     <MudText Typo="Typo.body2" Class="mr-3">Área: @(largura > 0 && comprimento > 0 ? $"{largura * comprimento:0.00} m²" : "—")</MudText>
-                                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="SalvarMedidasAsync">Salvar medidas</MudButton>
+                                    @if (Permissao.PodeEditar)
+                                    {
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="SalvarMedidasAsync">Salvar medidas</MudButton>
+                                    }
                                 </MudItem>
                             </MudGrid>
                         }
@@ -156,7 +170,7 @@
                         </div>
                     }
                 </MudTabPanel>
-                <MudTabPanel Text="Histórico">
+                <MudTabPanel Text="Histórico" Disabled="@(!Permissao.PodeEditar)">
                     @if (historico.Count == 0)
                     {
                         <MudAlert Severity="Severity.Info" Dense="true">Nenhum documento emitido ainda.</MudAlert>
@@ -220,14 +234,77 @@
     private bool ocupado;
 
     private sealed record OpcaoSelecao(string Valor, string Texto);
+    private sealed record JazigoOpcao(int Id, string Descricao);
+
+    // Emissão a partir do responsável: documentos de jazigo vão para um dos jazigos a que ele está vinculado.
+    private List<JazigoOpcao> jazigosResponsavel = new();
+    private readonly HashSet<string> codigosJazigo = new(StringComparer.OrdinalIgnoreCase);
+    private int? jazigoSelecionadoId;
+
+    private bool EhEmissaoPorResponsavel => string.Equals(EntidadeTipo, "Responsavel", StringComparison.OrdinalIgnoreCase);
+
+    private int? JazigoAlvoId => string.Equals(EntidadeTipo, "Jazigo", StringComparison.OrdinalIgnoreCase)
+        ? EntidadeId
+        : jazigoSelecionadoId;
+
+    private bool EhDocumentoDoJazigoDoResponsavel(TipoDocumento tipo) => EhEmissaoPorResponsavel && codigosJazigo.Contains(tipo.Codigo);
 
     protected override async Task OnInitializedAsync()
     {
+        await Permissao.CarregarAsync();
         foreach (var gerador in Geradores)
             implementados.Add(gerador.Codigo);
         tipos = Tipos != null ? Tipos.ToList() : (await EmissaoService.ListarDisponiveisAsync(EntidadeTipo)).ToList();
+
+        if (EhEmissaoPorResponsavel)
+            await CarregarJazigosDoResponsavelAsync();
+
+        // Visitante: somente a Folha Financeira.
+        if (!Permissao.PodeEditar)
+            tipos = tipos.Where(t => t.Codigo == Sakrus.Core.Enums.NivelAcessoHelper.DocumentoPermitidoVisualizador).ToList();
+
         await CarregarHistorico();
         isLoading = false;
+    }
+
+    private async Task CarregarJazigosDoResponsavelAsync()
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var jazigos = await db.JazigoProprietarios
+            .AsNoTracking()
+            .Where(v => v.ResponsavelId == EntidadeId && v.Ativo)
+            .Select(v => new { v.Jazigo.Id, v.Jazigo.CodigoIdentificador })
+            .Distinct()
+            .ToListAsync();
+        if (jazigos.Count == 0) return;
+
+        jazigosResponsavel = jazigos
+            .OrderBy(j => j.CodigoIdentificador)
+            .Select(j => new JazigoOpcao(j.Id, $"Jazigo {j.CodigoIdentificador}"))
+            .ToList();
+        if (jazigosResponsavel.Count == 1)
+            jazigoSelecionadoId = jazigosResponsavel[0].Id;
+
+        var tiposJazigo = (await EmissaoService.ListarDisponiveisAsync("Jazigo"))
+            .Where(t => t.EntidadeTipo == "Jazigo" && tipos.All(x => x.Codigo != t.Codigo))
+            .ToList();
+        foreach (var t in tiposJazigo)
+            codigosJazigo.Add(t.Codigo);
+        tipos = tipos.Concat(tiposJazigo).OrderBy(t => t.Ordem).ToList();
+    }
+
+    private async Task OnJazigoSelecionadoChanged(int? jazigoId)
+    {
+        jazigoSelecionadoId = jazigoId;
+        medidasCarregadas = false;
+        largura = comprimento = null;
+        motivosBloqueio = null;
+
+        // Opções que dependem do jazigo (ex.: gavetas) são recarregadas para o novo jazigo.
+        foreach (var tipo in tiposSelecionados.Where(EhDocumentoDoJazigoDoResponsavel).ToList())
+            await CarregarCamposTipo(tipo);
+        await CarregarMedidasAsync();
+        await CarregarHistorico();
     }
 
     private async Task OnTipoSelecaoChanged(TipoDocumento tipo, bool selecionado)
@@ -302,12 +379,12 @@
 
     private async Task<List<OpcaoSelecao>> OpcoesGavetasJazigoAsync()
     {
-        if (!string.Equals(EntidadeTipo, "Jazigo", StringComparison.OrdinalIgnoreCase))
+        if (JazigoAlvoId is not int jazigoId)
             return new List<OpcaoSelecao>();
 
         using var db = await DbFactory.CreateDbContextAsync();
         var itens = await db.Gavetas
-            .Where(g => g.JazigoId == EntidadeId)
+            .Where(g => g.JazigoId == jazigoId)
             .Select(g => new { g.Numero, Falecido = g.Falecido != null ? g.Falecido.Nome : null })
             .ToListAsync();
 
@@ -318,15 +395,15 @@
             .ToList();
     }
 
-    private bool ExigeMedidas => string.Equals(EntidadeTipo, "Jazigo", StringComparison.OrdinalIgnoreCase)
+    private bool ExigeMedidas => JazigoAlvoId.HasValue
         && tiposSelecionados.Any(t => t.Codigo is "19" or "20");
 
     private async Task CarregarMedidasAsync()
     {
-        if (!string.Equals(EntidadeTipo, "Jazigo", StringComparison.OrdinalIgnoreCase) || medidasCarregadas)
+        if (JazigoAlvoId is not int jazigoId || medidasCarregadas)
             return;
         using var db = await DbFactory.CreateDbContextAsync();
-        var j = await db.Jazigos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == EntidadeId);
+        var j = await db.Jazigos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == jazigoId);
         largura = j?.Largura;
         comprimento = j?.Comprimento;
         medidasCarregadas = true;
@@ -334,13 +411,14 @@
 
     private async Task SalvarMedidasAsync()
     {
+        if (!Permissao.PodeEditar || JazigoAlvoId is not int jazigoId) return;
         if (largura is not > 0 || comprimento is not > 0)
         {
             Snackbar.Add("Informe largura e comprimento maiores que zero.", Severity.Warning);
             return;
         }
         using var db = await DbFactory.CreateDbContextAsync();
-        var j = await db.Jazigos.FirstOrDefaultAsync(x => x.Id == EntidadeId);
+        var j = await db.Jazigos.FirstOrDefaultAsync(x => x.Id == jazigoId);
         if (j == null) return;
         j.Largura = largura;
         j.Comprimento = comprimento;
@@ -431,7 +509,7 @@
     private async Task Emitir()
     {
         if (tiposSelecionados.Count == 0) return;
-        if (ExigeMedidas && largura is > 0 && comprimento is > 0)
+        if (ExigeMedidas && Permissao.PodeEditar && largura is > 0 && comprimento is > 0)
             await SalvarMedidasAsync();
         ocupado = true;
         motivosBloqueio = null;
@@ -452,9 +530,20 @@
                     }
                 }
 
+                var entidadeAlvoId = EntidadeId;
+                if (EhDocumentoDoJazigoDoResponsavel(tipo))
+                {
+                    if (jazigoSelecionadoId is not int jazigoId)
+                    {
+                        bloqueados.Add($"{tipo.Codigo} — {tipo.Nome}: selecione o jazigo do responsável.");
+                        continue;
+                    }
+                    entidadeAlvoId = jazigoId;
+                }
+
                 try
                 {
-                    var resultado = await EmissaoService.EmitirAsync(tipo.Codigo, EntidadeId, camposValores);
+                    var resultado = await EmissaoService.EmitirAsync(tipo.Codigo, entidadeAlvoId, camposValores);
                     pdfs.Add(resultado.Pdf);
                     emitidos++;
                 }
@@ -504,7 +593,20 @@
 
     private async Task CarregarHistorico()
     {
+        if (!Permissao.PodeEditar)
+        {
+            historico = new();
+            return;
+        }
+
         historico = await EmissaoService.HistoricoAsync(EntidadeTipo, EntidadeId);
+        if (EhEmissaoPorResponsavel && jazigoSelecionadoId is int jazigoId)
+        {
+            historico = historico
+                .Concat(await EmissaoService.HistoricoAsync("Jazigo", jazigoId))
+                .OrderByDescending(d => d.EmitidoEm)
+                .ToList();
+        }
     }
 
     private static string SanitizarNomeArquivo(string nome)

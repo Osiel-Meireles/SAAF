@@ -13,7 +13,7 @@
     <div>
         <MudText Typo="Typo.h4" Style="font-weight:700;">Tipos de Jazigo</MudText>
         <MudText Typo="Typo.body2" Style="color:var(--mud-palette-text-secondary);">
-            Cadastre os tipos de jazigo e de revestimento com seus valores anuais de manutenção
+            Cadastre os tipos de jazigo e de revestimento com seus valores anuais de manutenção por m² (multiplicados pela área do lote)
         </MudText>
     </div>
 </div>
@@ -24,14 +24,14 @@
             <HeaderContent>
                 <MudTh>Código</MudTh>
                 <MudTh>Nome</MudTh>
-                <MudTh>Valor manutenção anual</MudTh>
+                <MudTh>Manutenção anual (R$/m²)</MudTh>
                 <MudTh>Ativo</MudTh>
                 <MudTh></MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Código">@context.Codigo</MudTd>
                 <MudTd DataLabel="Nome">@context.Nome</MudTd>
-                <MudTd DataLabel="Valor manutenção anual">@context.ValorManutencaoAnual.ToString("C2")</MudTd>
+                <MudTd DataLabel="Manutenção anual (R$/m²)">@context.ValorManutencaoAnual.ToString("C2")</MudTd>
                 <MudTd DataLabel="Ativo">
                     <MudSwitch T="bool" Value="context.Ativo" ValueChanged="v => AlternarModeloAsync(context, v)" Color="Color.Success" />
                 </MudTd>
@@ -50,14 +50,14 @@
             <HeaderContent>
                 <MudTh>Código</MudTh>
                 <MudTh>Nome</MudTh>
-                <MudTh>Valor manutenção anual</MudTh>
+                <MudTh>Manutenção anual (R$/m²)</MudTh>
                 <MudTh>Ativo</MudTh>
                 <MudTh></MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Código">@context.Codigo</MudTd>
                 <MudTd DataLabel="Nome">@context.Nome</MudTd>
-                <MudTd DataLabel="Valor manutenção anual">@context.ValorManutencaoAnual.ToString("C2")</MudTd>
+                <MudTd DataLabel="Manutenção anual (R$/m²)">@context.ValorManutencaoAnual.ToString("C2")</MudTd>
                 <MudTd DataLabel="Ativo">
                     <MudSwitch T="bool" Value="context.Ativo" ValueChanged="v => AlternarRevestimentoAsync(context, v)" Color="Color.Success" />
                 </MudTd>
@@ -86,7 +86,7 @@
                     <MudTextField @bind-Value="_nome" Label="Nome" MaxLength="@_maxNome" Required="true" RequiredError="Informe o nome" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudNumericField T="decimal" @bind-Value="_valorManutencaoAnual" Label="Valor manutenção anual" Min="0m" Format="N2" HideSpinButtons="true" />
+                    <MudNumericField T="decimal" @bind-Value="_valorManutencaoAnual" Label="Manutenção anual (R$/m²)" Min="0m" Format="N2" HideSpinButtons="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
                     <MudSwitch T="bool" @bind-Value="_ativo" Label="Ativo" Color="Color.Success" />

@@ -24,6 +24,18 @@ public static class NivelAcessoHelper
         _    => RoleVisualizador
     };
 
+    /// <summary>Único documento que o perfil Visualizador (visitante) pode gerar: a Folha Financeira.</summary>
+    public const string DocumentoPermitidoVisualizador = "19";
+
+    public static bool EhVisualizador(int? nivelAcesso) =>
+        nivelAcesso.HasValue && ParaRole(nivelAcesso.Value) == RoleVisualizador;
+
+    /// <summary>
+    /// Visualizador emite somente a Folha Financeira; nível desconhecido (rotina interna) não é restringido aqui.
+    /// </summary>
+    public static bool PodeEmitirDocumento(int? nivelAcesso, string codigo) =>
+        !EhVisualizador(nivelAcesso) || codigo == DocumentoPermitidoVisualizador;
+
     /// <summary>
     /// Retorna o label amigável em português para exibição na UI.
     /// </summary>

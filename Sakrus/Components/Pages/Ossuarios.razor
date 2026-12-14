@@ -141,7 +141,10 @@ else
                 @if (Permissao.PodeEditar)
                 {
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" Title="Editar" OnClick="@(() => AbrirEditar(context.Ossuario))" />
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="Excluir" OnClick="@(() => ExcluirOssuario(context.Ossuario))" Disabled="@(context.QtdFalecidos > 0)" />
+                    @if (Permissao.EhAdmin)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="Excluir" OnClick="@(() => ExcluirOssuario(context.Ossuario))" Disabled="@(context.QtdFalecidos > 0)" />
+                    }
                 }
             </MudTd>
         </RowTemplate>

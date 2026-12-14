@@ -263,7 +263,7 @@
                     DbContext.Gavetas.Update(gavetaFalecido);
                 }
 
-                currentJazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(currentJazigo, DateTime.UtcNow);
+                currentJazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(currentJazigo);
                 DbContext.Jazigos.Update(currentJazigo);
             }
             else if (currentGaveta != null)
@@ -297,7 +297,7 @@
                 if (destJazigo != null)
                 {
                     var gavetaDestino = destJazigo.Gavetas
-                        .Where(g => RegrasGaveta.EstaDisponivel(g, DateTime.UtcNow))
+                        .Where(g => RegrasGaveta.EstaDisponivel(g))
                         .OrdenarPor(g => g.Numero)
                         .FirstOrDefault();
 
@@ -308,7 +308,7 @@
                         DbContext.Gavetas.Update(gavetaDestino);
                     }
 
-                    destJazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(destJazigo, DateTime.UtcNow);
+                    destJazigo.Ocupado = RegrasGaveta.RecalcularOcupacao(destJazigo);
                     DbContext.Jazigos.Update(destJazigo);
                 }
             }
